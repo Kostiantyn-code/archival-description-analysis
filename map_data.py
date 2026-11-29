@@ -138,17 +138,19 @@ def refresh_asset(cache: Path, asset: dict, target: Path, *, archive: bool, noti
 def refresh(cache: Path, basemap: Path, registry: Path | None, notify) -> None:
     cache.mkdir(parents=True, exist_ok=True)
     marker = cache / ".last-check"
-    if marker.exists() and time.time() - marker.stat().st_mtime < CHECK_INTERVAL:
+    supported = {BASEMAP.name: (basemap, False)}
+    if registry is not None:
+        supported[REGISTRY_ASSET] = (registry, True)
+    if (marker.is_file() and 0 <= time.time() - marker.stat().st_mtime < CHECK_INTERVAL
+            and all(target.is_file() for target, _ in supported.values())):
         return
-    marker.touch()
+    marker.unlink(missing_ok=True)
     try:
         release = read_release()
     except UPDATE_ERRORS as error:
         notify(f"Map update unavailable: {error}")
         return
-    supported = {BASEMAP.name: (basemap, False)}
-    if registry is not None:
-        supported[REGISTRY_ASSET] = (registry, True)
+    pending = set(supported)
     for asset in release["assets"]:
         if not isinstance(asset, dict) or asset.get("state") != "uploaded":
             continue
@@ -160,6 +162,12 @@ def refresh(cache: Path, basemap: Path, registry: Path | None, notify) -> None:
             refresh_asset(cache, asset, target, archive=archive, notify=notify)
         except UPDATE_ERRORS as error:
             notify(f"Map data not updated ({name}): {error}")
+            continue
+        pending.discard(name)
+    if pending:
+        notify("Map update incomplete; will retry on next run: " + ", ".join(sorted(pending)))
+    else:
+        marker.touch()
 
 
 def prepare_map_data(auto_update: bool, cache: Path = CACHE, notify=print) -> MapData:
