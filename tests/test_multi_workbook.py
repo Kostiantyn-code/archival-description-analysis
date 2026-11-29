@@ -38,6 +38,34 @@ class MultiWorkbookTests(unittest.TestCase):
         self.assertEqual(f.parse_years("2020–2022", 6, "2", [], "опис"), (2020, 2022))
         self.assertEqual(f.detect_status("", "1640 рік"), "year_heading")
 
+    def test_year_bounds_preserve_both_endpoints_and_validate_headings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "early.xlsx"
+            workbook(path, [("sheet", "Archive", 7, 1, "Title")])
+            book = openpyxl.load_workbook(path)
+            sheet = book.active
+            sheet["D1"], sheet["E1"] = "Language", "en"
+            sheet["B5"], sheet["C6"] = "1499 year", "1499–1501"
+            sheet.append([None, "1399 year"])
+            sheet.append([2, "Another title"])
+            book.save(path)
+            book.close()
+            with patch.multiple(f, INPUT_FILE=path, MIN_ALLOWED_YEAR=1400,
+                                SOURCE_CONFIG={}, SHEET_NAMES=(), HEADER_ROWS_BY_SHEET={}):
+                f.configure_workbook_sources(openpyxl)
+                records, issues, _ = f.read_records(openpyxl)
+                self.assertEqual(records[0].status, "year_heading")
+                self.assertEqual(records[1].section_year, 1499)
+                self.assertEqual(f.get_year_values(records[1]), [1499, 1500, 1501])
+                self.assertEqual(f.get_year_values(records[3]), [])
+                self.assertTrue(any(i.row == 7 and "1399" in i.message for i in issues))
+                self.assertEqual(f.detect_status("", "1499 рік"), "year_heading")
+                with patch.object(f, "MIN_ALLOWED_YEAR", 1500):
+                    issues = []
+                    self.assertEqual(f.parse_years("1499–1501", 6, "1", issues, "sheet"), (1499, 1501))
+                    self.assertTrue(any("1499" in i.message for i in issues))
+                    self.assertEqual(f.get_year_values(records[1]), [])
+
     def test_missing_metadata_identifies_sheet_and_cell(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "broken.xlsx"
@@ -111,12 +139,26 @@ class MultiWorkbookTests(unittest.TestCase):
                 f.OUTPUTS_DIR = base / "outputs"
                 f.ANALYSIS_CONFIG = {"exports": {"enabled": False}}
                 self.assertEqual([p.name for p in f.input_workbooks()], ["A.xlsx", "B.xlsx", "C.xlsx"])
+                drawn = []
+                def draw_figures(*args):
+                    drawn.append((f.INPUT_FILE.stem, f.FIGURES_DIR.name))
+                    for suffix in (".png", ".svg"):
+                        (f.FIGURES_DIR / ("cases_by_year" + suffix)).write_bytes(b"chart")
+                    return True
+
                 with patch.object(f, "configure_analysis", lambda _: None), \
                      patch.object(f, "load_dependencies", lambda: (openpyxl, yaml, None)), \
+                     patch.object(f, "create_figures", side_effect=draw_figures), \
                      contextlib.redirect_stdout(io.StringIO()):
                     with self.assertRaisesRegex(RuntimeError, "Частина книг не опрацьована"):
                         f.main()
                 run = next(f.OUTPUTS_DIR.iterdir())
+                self.assertEqual([book for book, _ in drawn], ["A", "A", "A", "C"])
+                self.assertIn(("A", "combined"), drawn)
+                self.assertNotIn(("C", "combined"), drawn)
+                for suffix in (".png", ".svg"):
+                    self.assertEqual((run / "C" / "figures" / "combined" /
+                                      ("cases_by_year" + suffix)).read_bytes(), b"chart")
                 with (run / "run_summary.csv").open(encoding="utf-8-sig", newline="") as stream:
                     summary = list(csv.DictReader(stream, delimiter=";"))
                 self.assertEqual([(row["file"], row["status"], row["cases"]) for row in summary],

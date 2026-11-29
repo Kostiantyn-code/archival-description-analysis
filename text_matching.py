@@ -32,12 +32,12 @@ WORD_RE = re.compile(
 )
 YEAR_HEADING_RE = re.compile(
     r"^\s*"
-    r"((?:1[5-9]|20)\d{2}"
-    r"(?:\s*(?:,|;|/|-|і|та)\s*(?:1[5-9]|20)\d{2})*)"
+    r"(\d{4}"
+    r"(?:\s*(?:,|;|/|-|і|та)\s*\d{4})*)"
     r"\s*(?:рік|роки|років|рр?|год|годы|годов|гг?)?\.?\s*$",
     re.I,
 )
-YEAR_RE = re.compile(r"(?<!\d)((?:1[5-9]|20)\d{2})(?!\d)")
+YEAR_RE = re.compile(r"(?<!\d)\d{4}(?!\d)")
 LONG_NUMBER_RE = re.compile(r"(?<!\d)\d{5,}(?!\d)")
 WITHDRAWN_RE = re.compile(
     r"^(?:в\s*и\s*б\s*у\s*л\s*[аио]|в\s*ы\s*б\s*ы\s*л\s*[аои])(?=$|[\s.,;:—-])",

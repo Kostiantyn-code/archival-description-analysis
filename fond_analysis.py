@@ -16,6 +16,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from datetime import datetime
 from pathlib import Path
+from shutil import copyfile
 from textwrap import fill
 from typing import Any, Iterable
 from urllib.error import HTTPError
@@ -422,15 +423,7 @@ def parse_years(
         )
         return None, None
 
-    for year in sorted(set(years)):
-        if year < MIN_ALLOWED_YEAR or year > MAX_ALLOWED_YEAR:
-            issues.append(
-                Issue(
-                    "WARNING", row, case_id, tr('Date range'), dates_raw,
-                    tr('Year {0} is outside the configured bounds {1}–{2}.', year, MIN_ALLOWED_YEAR, MAX_ALLOWED_YEAR),
-                    sheet_name,
-                )
-            )
+    warn_outside_year_bounds(years, dates_raw, row, case_id, issues, sheet_name)
 
     start_year = years[0]
     end_year = years[-1]
@@ -443,6 +436,16 @@ def parse_years(
             )
         )
     return start_year, end_year
+
+
+def warn_outside_year_bounds(years, raw, row, case_id, issues, sheet_name):
+    for year in sorted(set(years)):
+        if not MIN_ALLOWED_YEAR <= year <= MAX_ALLOWED_YEAR:
+            issues.append(Issue(
+                "WARNING", row, case_id, tr('Date range'), raw,
+                tr('Year {0} is outside the configured bounds {1}–{2}.',
+                   year, MIN_ALLOWED_YEAR, MAX_ALLOWED_YEAR), sheet_name,
+            ))
 
 
 def parse_pages(
@@ -567,8 +570,10 @@ def read_records(
                 heading_years = [
                     int(year) for year in YEAR_RE.findall(normalize_text(title_raw))
                 ]
+                warn_outside_year_bounds(heading_years, title_raw, excel_row, case_id_raw, issues, sheet_name)
                 current_section_year = (
-                    heading_years[0] if len(heading_years) == 1 else None
+                    heading_years[0] if len(heading_years) == 1
+                    and MIN_ALLOWED_YEAR <= heading_years[0] <= MAX_ALLOWED_YEAR else None
                 )
                 current_section_label = title_raw
             elif status == "group_heading":
@@ -1352,11 +1357,7 @@ def record_to_row(record: Record) -> dict[str, Any]:
 
 def chronology_basis(record: Record) -> str:
     if record.start_year is not None:
-        if (not MIN_ALLOWED_YEAR <= record.start_year <= MAX_ALLOWED_YEAR
-                or (record.end_year is not None and
-                    (record.end_year < record.start_year or not MIN_ALLOWED_YEAR <= record.end_year <= MAX_ALLOWED_YEAR))):
-            return "invalid_dates"
-        return "dates_field"
+        return "dates_field" if record.has_valid_dates(MIN_ALLOWED_YEAR, MAX_ALLOWED_YEAR) else "invalid_dates"
     return "section_heading" if record.section_year else "unknown"
 
 
@@ -1835,6 +1836,7 @@ def write_analysis_report(
     multilabel = [record for record in active if len(record.categories) > 1]
     years = [
         year for record in active
+        if record.has_valid_dates(MIN_ALLOWED_YEAR, MAX_ALLOWED_YEAR)
         for year in (record.start_year, record.end_year)
         if year is not None
     ]
@@ -2532,6 +2534,7 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
     place_matcher = lru_cache(maxsize=None)(match_geography)
     term_matcher = lru_cache(maxsize=None)(match_terms)
     summary_rows = []
+    single_fond_figures = None
     supported = analysis_languages().languages
     for scope, subset in scopes.items():
         print(tr('4–7. Tables, charts and report: {0}...', scope), flush=True)
@@ -2564,7 +2567,17 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
             visual=visual,
         )
         write_error_log(scoped_issues, subset)
-        figures_created = create_figures(plt, subset, categories, table_data, visual)
+        if scope == "combined" and single_fond_figures is not None:
+            for chart in single_fond_figures:
+                copyfile(chart, FIGURES_DIR / chart.name)
+            figures_created = bool(single_fond_figures)
+        else:
+            figures_created = create_figures(plt, subset, categories, table_data, visual)
+            if len(records_by_source) == 1 and scope != "combined":
+                single_fond_figures = [
+                    chart for chart in FIGURES_DIR.iterdir()
+                    if chart.suffix in {".png", ".svg"}
+                ] if figures_created else []
         write_geography_maps(
             FIGURES_DIR, table_data["geography"]["rows"], sheets_for_map,
             labels,
@@ -2643,6 +2656,7 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
     write_html_report(RUN_DIR, INPUT_FILE.name, scopes, issues,
                       SCRIPT_VERSION, dictionary_version, macroblock_labels, visual=visual,
                       language_registry=registry,
+                       year_bounds=(MIN_ALLOWED_YEAR, MAX_ALLOWED_YEAR),
                       manifest_path=RUN_DIR / "run_manifest.json")
     manifest["outputs"] = sorted(path.relative_to(RUN_DIR).as_posix()
                                  for path in RUN_DIR.rglob("*") if path.is_file())

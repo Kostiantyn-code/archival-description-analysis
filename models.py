@@ -88,6 +88,12 @@ class Record:
     context_matches: dict[str, list[ConceptMatch]] = field(default_factory=dict)
     inherited_categories: set[str] = field(default_factory=set)
 
+    def has_valid_dates(self, minimum: int, maximum: int) -> bool:
+        if self.start_year is None:
+            return False
+        end = self.start_year if self.end_year is None else self.end_year
+        return minimum <= self.start_year <= end <= maximum
+
     @property
     def record_uid(self) -> str:
         """Source, sheet and physical row identify a record within a workbook."""

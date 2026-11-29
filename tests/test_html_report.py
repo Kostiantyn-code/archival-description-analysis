@@ -29,6 +29,18 @@ class Links(HTMLParser):
 
 
 class HtmlReportTests(unittest.TestCase):
+    def test_report_range_uses_configured_bounds_and_valid_intervals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            records = [Record(row, "sheet", str(row), str(row), "Title", "", "", "",
+                              "case", None, start_year=start, end_year=end)
+                       for row, (start, end) in enumerate(
+                           [(1499, 1501), (1850, 1850), (1200, 1600), (1900, 1800)], start=5)]
+            page = write_html_report(root, "Dates.xlsx", {"combined": records}, [], "test", "test", {},
+                                     visual=Visualization("uk", alternate_languages=False),
+                                     year_bounds=(1400, 2099)).read_text(encoding="utf-8")
+            self.assertIn("1499–1850", page)
+
     def test_empty_report_has_no_broken_assets_or_nan(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

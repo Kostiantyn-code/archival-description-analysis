@@ -1,4 +1,5 @@
 import csv
+import json
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,27 @@ def case(sheet, title, year, row):
 
 
 class TerminologyTests(unittest.TestCase):
+    def test_sheet_named_all_has_separate_counts_from_corpus(self):
+        sheets = ["all", "Other"]
+        records = [case("all", "Політичний розшук", 1850, 5),
+                   case("Other", "Лист", 1850, 5)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            summary = write_terminology_report(
+                records, sheets, {s: s for s in sheets}, dict.fromkeys(sheets, "#123456"),
+                lambda record: record.start_year, path, path, "Corpus",
+            )
+            self.assertEqual(summary["dated_titles"], 2)
+            with (path / "terms_by_decade_and_description.csv").open(encoding="utf-8-sig") as stream:
+                rows = [row for row in csv.DictReader(stream, delimiter=";") if row["term_id"] == "political"]
+            self.assertEqual([(r["scope"], r["titles_total"], r["titles_with_term"]) for r in rows],
+                             [("all", "2", "1"), ("sheet:all", "1", "1"), ("Other", "1", "0")])
+            page = (path / "terminology_evolution.html").read_text(encoding="utf-8")
+            data, _ = json.JSONDecoder().raw_decode(page.split("const DATA=", 1)[1])
+            self.assertEqual(data["descriptions"], ["sheet:all", "Other"])
+            self.assertEqual(data["bases"]["all"]["1850"], 2)
+            self.assertEqual(data["bases"]["sheet:all"]["1850"], 1)
+
     def test_exact_phrases_and_multiple_labels(self):
         self.assertEqual([key for key, _ in match_terms("політичних політичних")], ["political"])
         self.assertEqual({key for key, _ in match_terms("Поліцейський нагляд і розшук")},

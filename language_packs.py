@@ -347,7 +347,7 @@ def structural_patterns(language):
     words = pack.get("year_words", [])
     year = (
         re.compile(
-            r"^\s*(?:1[5-9]|20)\d{2}\s*\.?\s*(?:"
+            r"^\s*\d{4}\s*\.?\s*(?:"
             + "|".join(re.escape(word) for word in words)
             + r")\.?\s*$",
             re.I,
