@@ -243,6 +243,8 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         charts = []
         for stem, label in CHARTS.items():
             label = visual.text(label)
+            if stem == "document_types" and paths[visual.language] != "report.html":
+                stem = f"{stem}.{visual.language}"
             image = next((figures / (stem + suffix) for suffix in (".png", ".svg")
                           if (figures / (stem + suffix)).is_file()), None)
             if image:

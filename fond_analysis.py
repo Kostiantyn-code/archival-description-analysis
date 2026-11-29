@@ -5,6 +5,7 @@ from http.client import HTTPException
 import json
 import platform
 from copy import copy
+from dataclasses import replace
 import re
 import sqlite3
 import statistics
@@ -2251,6 +2252,60 @@ def draw_stacked_bars(
     return totals
 
 
+def create_document_type_figure(plt, table_data, components, colors, visual, filename):
+    document_type_counts = table_data["document_type_counts"]
+    document_type_ids = [key for key, _ in document_type_counts.most_common()][::-1]
+    document_type_by_id = {item.id: item for item in DOCUMENT_TYPES}
+    document_type_labels = [
+        fill(visual.label("document_types", key, document_type_by_id[key].label), 42)
+        for key in document_type_ids
+    ]
+    component_labels = {s: visual.description(s, configured_description_label(s))
+                        for s in components}
+    document_type_values = {
+        component: [table_data["document_type_by_sheet"][component][key]
+                    for key in document_type_ids]
+        for component in components
+    }
+    _, (axis, details) = plt.subplots(
+        1, 2, sharey=True,
+        figsize=(18 if visual.bilingual else 16,
+                 max(7.0, len(document_type_ids) * 0.48 + 1.8) if visual.language == "uk" else
+                 max(7.0, sum(label.count("\n") + 1 for label in document_type_labels) * 0.4 + 1.8)),
+        gridspec_kw={"width_ratios": [3.8, 1.8]},
+    )
+    draw_stacked_bars(
+        axis, document_type_labels, components,
+        document_type_values, colors, component_labels,
+        horizontal=True, visual=visual,
+    )
+    axis.set_title(visual.text('Document types mentioned in case titles'))
+    axis.set_xlabel(visual.text('Number of case titles'))
+    axis.grid(axis="x", alpha=0.25)
+    axis.set_axisbelow(True)
+    axis.set_xlim(right=max(document_type_counts.values()) * 1.22)
+
+    details.axis("off")
+    details.set_xlim(0, len(components))
+    details.set_title(visual.text('By archival inventory'), fontsize=10)
+    for column, component in enumerate(components):
+        source = SOURCE_CONFIG.get(component, {})
+        header = (f"{source.get('archive', component)}\n"
+                  f"ф. {source.get('fond', '')}, оп. {source.get('inventory', '')}")
+        if visual.language != "uk":
+            header = fill(visual.reference(str(source.get('archive', component)),
+                                          str(source.get('fond', '')),
+                                          str(source.get('inventory', ''))), 28)
+        details.text(column + 0.5, len(document_type_ids) - 0.13,
+                     header, ha="center", va="bottom", fontsize=7,
+                     clip_on=False)
+        for row, document_type_id in enumerate(document_type_ids):
+            count = table_data["document_type_by_sheet"][component][document_type_id]
+            details.text(column + 0.5, row, str(count) if count else "—",
+                         ha="center", va="center", fontsize=8)
+    save_figure(plt, filename)
+
+
 def create_figures(plt, records, categories, table_data,
                    visual: Visualization | None = None) -> bool:
     visual = visual or Visualization()
@@ -2350,56 +2405,12 @@ def create_figures(plt, records, categories, table_data,
     ax.set_axisbelow(True)
     save_figure(plt, "thematic_categories")
 
-    document_type_counts = table_data["document_type_counts"]
-    if document_type_counts:
-        document_type_ids = [key for key, _ in document_type_counts.most_common()][::-1]
-        document_type_by_id = {item.id: item for item in DOCUMENT_TYPES}
-        document_type_labels = [document_type_by_id[key].label if visual.language == "uk" else
-                                fill(visual.label("document_types", key,
-                                                  document_type_by_id[key].label), 42)
-                                for key in document_type_ids]
-        document_type_values = {
-            component: [table_data["document_type_by_sheet"][component][key]
-                        for key in document_type_ids]
-            for component in components
-        }
-        figure, (axis, details) = plt.subplots(
-            1, 2, sharey=True,
-            figsize=(18 if visual.bilingual else 16,
-                     max(7.0, len(document_type_ids) * 0.48 + 1.8) if visual.language == "uk" else
-                     max(7.0, sum(label.count("\n") + 1 for label in document_type_labels) * 0.4 + 1.8)),
-            gridspec_kw={"width_ratios": [3.8, 1.8]},
-        )
-        draw_stacked_bars(
-            axis, document_type_labels, components,
-            document_type_values, colors, component_labels,
-            horizontal=True, visual=visual,
-        )
-        axis.set_title(visual.text('Document types mentioned in case titles'))
-        axis.set_xlabel(visual.text('Number of case titles'))
-        axis.grid(axis="x", alpha=0.25)
-        axis.set_axisbelow(True)
-        axis.set_xlim(right=max(document_type_counts.values()) * 1.22)
-
-        details.axis("off")
-        details.set_xlim(0, len(components))
-        details.set_title(visual.text('By archival inventory'), fontsize=10)
-        for column, component in enumerate(components):
-            source = SOURCE_CONFIG.get(component, {})
-            header = (f"{source.get('archive', component)}\n"
-                      f"ф. {source.get('fond', '')}, оп. {source.get('inventory', '')}")
-            if visual.language == "en":
-                header = fill(visual.reference(str(source.get('archive', component)),
-                                              str(source.get('fond', '')),
-                                              str(source.get('inventory', ''))), 28)
-            details.text(column + 0.5, len(document_type_ids) - 0.13,
-                         header, ha="center", va="bottom", fontsize=7,
-                         clip_on=False)
-            for row, document_type_id in enumerate(document_type_ids):
-                count = table_data["document_type_by_sheet"][component][document_type_id]
-                details.text(column + 0.5, row, str(count) if count else "—",
-                             ha="center", va="center", fontsize=8)
-        save_figure(plt, "document_types")
+    if table_data["document_type_counts"]:
+        for language in visual.report_languages():
+            filename = "document_types" if language == visual.language else f"document_types.{language}"
+            create_document_type_figure(
+                plt, table_data, components, colors, replace(visual, language=language), filename,
+            )
 
     coverage_keys = ["subject", "context_only", "unclassified"]
     coverage_labels = [
@@ -2582,7 +2593,9 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
             FIGURES_DIR, table_data["geography"]["rows"], sheets_for_map,
             labels,
             colors,
-            scope_title,
+            scope_title if scope == "combined" else visual.reference(
+                subset[0].source_archive, subset[0].source_fond, "",
+            ),
             visual=visual,
             basemap=basemap,
             leaflet_dir=leaflet_dir,

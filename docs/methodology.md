@@ -45,8 +45,9 @@ The main HTML report is available in Ukrainian, English, Croatian, Italian and
 Russian. Ukrainian opens by default. `visualization.language` selects the
 opening language, and `visualization.alternate_languages: false` produces
 just that version. The manifest lists the generated HTML views. All versions
-link to the same analytical tables, charts and supplementary reports. The
-supplementary material uses the primary report language with English fallback
+link to the same analytical tables and supplementary reports. Each version has
+its own localized document-type chart. The remaining charts and supplementary
+material use the primary report language with English fallback
 for untranslated captions. English category and lexical-marker labels in analytical tables remain
 stable when the presentation language changes. Original descriptions are never
 translated. As in earlier versions, CSV `*_raw` strings have outer whitespace

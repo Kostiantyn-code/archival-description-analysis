@@ -6,10 +6,13 @@ geocode an unknown title or interpret an administrative adjective as a city.
 
 from __future__ import annotations
 
+import html
 import re
+from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
+from hashlib import sha256
 from os.path import relpath
 from pathlib import Path
 from shutil import copytree
@@ -18,9 +21,8 @@ from urllib.parse import quote
 
 import yaml
 from language_packs import alias_hits, pack_content
-import html
 from report_utils import json_for_script, write_csv
-from localization import Visualization
+from localization import Report, Visualization
 from map_data import BASEMAP, open_registry, read_basemap
 from tools.city_register import lookup
 
@@ -180,6 +182,43 @@ def write_registry_suggestions(path: Path, candidates: list[dict[str, Any]], reg
         ))
 
 
+def write_place_report(path: Path, name: str, rows: list[dict[str, Any]],
+                       title: str, visual: Visualization) -> None:
+    caption = Report(visual).text
+    escape = html.escape
+    heading = escape(caption("Case files mentioning {0}", name))
+    headers = ("Archival reference", "Original case title", "Matched form", "Decade")
+    head = "".join(f'<th scope="col">{escape(caption(label))}</th>' for label in headers)
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write(f"""<!doctype html>
+<html lang="{visual.language}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{heading}</title>
+<style>
+body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.5 system-ui,sans-serif}}
+main{{max-width:1100px;margin:auto;padding:clamp(12px,4vw,28px)}}
+a{{color:#245c87}}h1{{line-height:1.2}}.table-wrap{{overflow:auto;background:white}}
+table{{width:100%;min-width:640px;border-collapse:collapse}}
+th,td{{text-align:left;padding:10px;vertical-align:top;border-bottom:1px solid #d7e1ea}}
+th{{background:#e8f0f7}}td{{overflow-wrap:anywhere}}td:nth-child(2){{width:50%}}
+tr:nth-child(even){{background:#f8fafc}}
+</style></head><body><main>
+<nav><a href="../geography_europe.html">{escape(caption('Back to the map'))}</a></nav>
+<h1>{heading}</h1>
+<p>{escape(visual.text(title))} · {escape(caption('Case files found: {0}', str(len(rows))))}</p>
+<p>{escape(caption('The list covers all decades in this scope, including undated case files.'))}</p>
+<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>
+""")
+        for row in rows:
+            reference = visual.reference(row["archive"], row["fond"], row["inventory"])
+            case = caption("Case file no. {0}", row["case_id"])
+            decade = row["decade"]
+            period = caption("Undated") if decade == "unknown" else f"{decade}–{int(decade) + 9}"
+            cells = (f"{reference}, {case}", row["title"], row["matched_form"], period)
+            stream.write("<tr>" + "".join(f"<td>{escape(value)}</td>" for value in cells) + "</tr>\n")
+        stream.write("</tbody></table></div></main></body></html>\n")
+
+
 def write_maps(
     destination: Path,
     mentions: list[dict[str, Any]],
@@ -192,12 +231,15 @@ def write_maps(
     basemap: dict | None = None,
     leaflet_dir: Path | None = None,
 ) -> None:
-    """Create map pages with embedded geography and a shared offline runtime."""
+    """Create offline maps and the full list of matches for each mapped place."""
     visual = visual or Visualization()
     destination.mkdir(parents=True, exist_ok=True)
     sites: dict[str, dict[str, Any]] = {}
+    place_rows = defaultdict(list)
+    sheet_index = {name: index for index, name in enumerate(sheets)}
     for row in mentions:
         name = row["place"]
+        place_rows[name].append(row)
         site = sites.setdefault(
             name,
             {
@@ -211,7 +253,7 @@ def write_maps(
             bucket = site["byDecade"].setdefault(
                 decade, {"counts": [0] * len(sheets), "sample": [None] * len(sheets)}
             )
-            index = sheets.index(row["sheet_name"])
+            index = sheet_index[row["sheet_name"]]
             bucket["counts"][index] += 1
             if bucket["sample"][index] is None:
                 bucket["sample"][index] = (
@@ -223,6 +265,13 @@ def write_maps(
                         f"{visual.reference(row['archive'], row['fond'], row['inventory'])}, "
                         f"case file {row['case_id']}: {row['title'][:240]}"
                     )
+    if sites:
+        (destination / "geography_places").mkdir(exist_ok=True)
+        for name, site in sites.items():
+            key = sha256(name.encode("utf-8")).hexdigest()[:24]
+            report_path = f"geography_places/{key}.html"
+            write_place_report(destination / report_path, site["name"], place_rows[name], title, visual)
+            site["report"] = report_path
     template = visual.template(MAP_TEMPLATE.read_text(encoding="utf-8"))
     if basemap is None:
         basemap = read_basemap(BASEMAP)
