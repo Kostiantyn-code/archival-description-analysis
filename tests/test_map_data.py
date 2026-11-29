@@ -51,11 +51,16 @@ class MapDataTests(unittest.TestCase):
                 url = request.full_url if hasattr(request, "full_url") else request
                 return BytesIO(replies[url])
 
+            with patch.object(maps, "read_release", side_effect=URLError("offline")):
+                self.assertIsNone(maps.prepare_map_data(True, cache).registry)
             with patch.object(maps, "urlopen", side_effect=response) as network:
                 online = maps.prepare_map_data(True, cache)
                 self.assertEqual(network.call_count, 3)
                 self.assertEqual(maps.prepare_map_data(True, cache), online)
                 self.assertEqual(network.call_count, 3)
+                online.registry.unlink()
+                self.assertEqual(maps.prepare_map_data(True, cache), online)
+                self.assertEqual(network.call_count, 5)
             with patch.object(maps, "urlopen", side_effect=AssertionError("Unexpected network request")):
                 offline = maps.prepare_map_data(False, cache)
             self.assertEqual(offline, online)
@@ -72,7 +77,7 @@ class MapDataTests(unittest.TestCase):
             with patch.object(maps, "read_release", side_effect=URLError("offline")):
                 self.assertEqual(maps.prepare_map_data(True, cache, notify=lambda _: None).basemap,
                                  maps.BASEMAP)
-            (cache / ".last-check").unlink()
+            self.assertFalse((cache / ".last-check").exists())
             cached = cache / maps.BASEMAP.name
             original = maps.BASEMAP.read_bytes()
             cached.write_bytes(original)
@@ -83,6 +88,7 @@ class MapDataTests(unittest.TestCase):
                 self.assertEqual(maps.prepare_map_data(True, cache, notify=messages.append).basemap, cached)
             self.assertEqual(cached.read_bytes(), original)
             self.assertTrue(any("SHA-256" in message for message in messages))
+            self.assertFalse((cache / ".last-check").exists())
             cached.write_text(json.dumps({
                 "type": "FeatureCollection",
                 "features": [{"type": "Feature", "geometry": {"type": [], "coordinates": []}}],
@@ -97,3 +103,23 @@ class MapDataTests(unittest.TestCase):
             registry_zip(local)
             (cache / "registry.release.sqlite").write_bytes(local.read_bytes())
             self.assertEqual(maps.prepare_map_data(False, cache).registry, local)
+
+    def test_release_missing_registry_retries_only_missing_download(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            cache = root / "cache"
+            basemap = maps.BASEMAP.read_bytes()
+            registry = registry_zip(root / "fixture.sqlite")
+            outlines = release_asset(maps.BASEMAP.name, basemap)
+            places = release_asset(maps.REGISTRY_ASSET, registry)
+            releases = [{"assets": [outlines]}, {"assets": [outlines, places]}]
+            messages = []
+            with (patch.object(maps, "read_release", side_effect=releases),
+                  patch.object(maps, "urlopen", side_effect=[BytesIO(basemap), BytesIO(registry)]) as fetch):
+                first = maps.prepare_map_data(True, cache, notify=messages.append)
+                self.assertIsNone(first.registry)
+                self.assertEqual(first.basemap, cache / maps.BASEMAP.name)
+                self.assertTrue(any(maps.REGISTRY_ASSET in message for message in messages))
+                self.assertIsNotNone(maps.prepare_map_data(True, cache).registry)
+                self.assertEqual([call.args[0] for call in fetch.call_args_list],
+                                 [outlines["browser_download_url"], places["browser_download_url"]])
