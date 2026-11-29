@@ -29,6 +29,20 @@ class Links(HTMLParser):
 
 
 class HtmlReportTests(unittest.TestCase):
+    def test_ukrainian_report_uses_ukrainian_document_chart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            figures = root / "figures" / "combined"
+            figures.mkdir(parents=True)
+            for stem in ("document_types", "document_types.uk"):
+                (figures / (stem + ".svg")).write_text("fixture")
+            write_html_report(root, "Book.xlsx", {"combined": []}, [], "test", "test", {},
+                              visual=Visualization("en"))
+            uk = (root / "report.uk.html").read_text(encoding="utf-8")
+            en = (root / "report.html").read_text(encoding="utf-8")
+            self.assertIn('src="figures/combined/document_types.uk.svg"', uk)
+            self.assertIn('src="figures/combined/document_types.svg"', en)
+
     def test_report_range_uses_configured_bounds_and_valid_intervals(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

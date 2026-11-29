@@ -184,6 +184,15 @@ class VisualizationTests(unittest.TestCase):
                 for stem in CHARTS:
                     self.assertTrue((folder / (stem + ".png")).is_file())
                     self.assertTrue((folder / (stem + ".svg")).is_file())
+                document_chart = (folder / "document_types.svg").read_text()
+                if visual.language == "uk":
+                    self.assertIn("Листування та листи", document_chart)
+                    self.assertNotIn("Correspondence and letters", document_chart)
+                else:
+                    self.assertIn("Correspondence and letters", document_chart)
+                    uk_chart = (folder / "document_types.uk.svg").read_text()
+                    self.assertIn("Листування та листи", uk_chart)
+                    self.assertNotIn("Correspondence and letters", uk_chart)
                 page = (folder / "theme_links.html").read_text()
                 network_data.append(json.loads(re.search(r'id="tl-data">(.*?)</script>', page, re.S)[1]))
                 terminology = (folder / "terminology_evolution.html").read_text()

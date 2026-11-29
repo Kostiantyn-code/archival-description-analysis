@@ -52,7 +52,7 @@ return L.divIcon({className:'',iconSize:[size,size],iconAnchor:[size/2,size/2],h
 function popup(place,entry){const counts=entry.counts,total=counts.reduce((a,b)=>a+b,0);
 const rows=counts.map((n,i)=>n?`<div class="bar-row"><span>${safe(labels[i])}</span><strong>${n}</strong></div><div class="meter"><div class="fill" style="width:${(n/total*100).toFixed(1)}%;background:${colors[i]}"></div></div>`:'').join('');
 const sample=entry.sample.find(Boolean);
-return `<p class="place-title">${safe(place.name)}</p><div class="place-sub">${total} згадок · ${selector.value==='all'?'увесь період':selector.value==='unknown'?'без датування':selector.value+'–'+(Number(selector.value)+9)}</div>${rows}${sample?`<details class="sample"><summary>Приклад заголовка</summary>${safe(sample)}</details>`:''}`}
+return `<p class="place-title">${safe(place.name)}</p><div class="place-sub">${total} згадок · ${selector.value==='all'?'увесь період':selector.value==='unknown'?'без датування':selector.value+'–'+(Number(selector.value)+9)}</div>${rows}${sample?`<details class="sample"><summary>Приклад заголовка</summary>${safe(sample)}</details>`:''}<p><a href="${safe(place.report)}">Переглянути всі справи зі згадкою</a></p>`}
 function render(){layer.clearLayers();let total=0,cities=0;for(const place of places){const entry=place.byDecade[selector.value];if(!entry)continue;const value=entry.counts.reduce((a,b)=>a+b,0);if(!value)continue;total+=value;cities++;
 const marker=L.marker([place.lat,place.lon],{icon:pin(entry.counts),title:`${place.name}: ${value} згадок`}).bindPopup(popup(place,entry),{maxWidth:330}).addTo(layer);
 if(value>=10)marker.bindTooltip(place.name,{direction:'top',offset:[0,-8],className:'place-label'})}

@@ -1,4 +1,5 @@
 import csv
+import json
 import sys
 import tempfile
 import unittest
@@ -43,6 +44,9 @@ class GeographyTests(unittest.TestCase):
             analysis.Record(5, "ЦДІАК", "1", "1", "Дело о высылке из гор. Николаева в Москву",
                             "", "1", "", "case", 1890, source_archive="ЦДІАК",
                             source_fond="356", source_inventory="1", source_id="cdiak"),
+            analysis.Record(6, "ЦДІАК", "2", "2", "Запис про Миколаїв <примітка>",
+                            "", "1", "", "case", None, source_archive="ЦДІАК",
+                            source_fond="356", source_inventory="1", source_id="cdiak"),
         ]
         sources = {r.sheet_name: {"archive": r.source_archive, "fond": r.source_fond,
                                   "inventory": r.source_inventory} for r in records}
@@ -57,8 +61,8 @@ class GeographyTests(unittest.TestCase):
                 write_maps(folder, result["rows"], list(sources),
                            {name: name for name in sources},
                            {"Опис 1": "#275c83", "ЦДІАК": "#dc8348"}, "Два фонди")
-            self.assertEqual(result["matched_cases"], 2)
-            self.assertEqual(len(result["rows"]), 4)
+            self.assertEqual(result["matched_cases"], 3)
+            self.assertEqual(len(result["rows"]), 5)
             self.assertIn(("Москва", "1890", "ЦДІАК", "1"),
                           {(r["place"], r["decade"], r["sheet_name"], r["titles"])
                            for r in decade_rows})
@@ -71,6 +75,20 @@ class GeographyTests(unittest.TestCase):
                 self.assertIn('src="_leaflet/leaflet.js"', content)
                 self.assertTrue((folder / "_leaflet/leaflet.js").is_file())
                 self.assertNotIn("__BASEMAP__", content)
+                sites, _ = json.JSONDecoder().raw_decode(content.split("const places=", 1)[1])
+                self.assertEqual(len(sites), 3)
+                self.assertIn("View all case files mentioning this place", content)
+                for site in sites:
+                    self.assertTrue((folder / site["report"]).is_file())
+            mykolaiv = next(site for site in sites if site["name"] == "Mykolaiv")
+            page = (folder / mykolaiv["report"]).read_text(encoding="utf-8")
+            self.assertIn("Case files found: 3", page)
+            self.assertIn('href="../geography_europe.html"', page)
+            self.assertIn("высылке", page)
+            self.assertIn("Запис про Миколаїв &lt;примітка&gt;", page)
+            self.assertIn("Undated", page)
+            odesa = next(site for site in sites if site["name"] == "Odesa")
+            self.assertNotIn("высылке", (folder / odesa["report"]).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
