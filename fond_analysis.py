@@ -32,6 +32,7 @@ from geography import (
     write_maps as write_geography_maps,
 )
 from map_data import MapData, RELEASE_PAGE, newer_release_tag, prepare_map_data, read_basemap, read_release
+from update_program import update_command_available
 from theme_links import write_theme_links
 from html_report import html_report_paths, write_html_report
 from report_utils import write_csv
@@ -2672,7 +2673,11 @@ def prepare_startup_data() -> MapData:
         return prepare_map_data(False)
 
     if tag := newer_release_tag(release, SCRIPT_VERSION):
-        print(tr("Version {0} is available. Download the update from {1}", tag, RELEASE_PAGE + tag))
+        if update_command_available(BASE_DIR):
+            print(tr("Version {0} is available. To update this installation, run {1}",
+                     tag, "python update_program.py"))
+        else:
+            print(tr("Version {0} is available. Download the update from {1}", tag, RELEASE_PAGE + tag))
     return prepare_map_data(True, release=release)
 
 
