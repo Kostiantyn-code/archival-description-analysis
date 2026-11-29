@@ -11,6 +11,7 @@ import contextlib
 import io
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
 
 import matplotlib
 matplotlib.use("Agg")
@@ -105,6 +106,7 @@ class VisualizationTests(unittest.TestCase):
             workbook(root / "input/book.xlsx", [
                 ("one", "ДАМО", 230, 1, "Листування про школу в м. Миколаїв: відкриття і політичний нагляд")])
             config = {"input_dir": str(root / "input"), "output_root": str(root / "outputs"),
+                      "maps": {"auto_update": True},
                       "exports": {"enabled": False}, "visualization": {
                           "language": "en", "alternate_languages": True, "bilingual_labels": True,
                           "label_overrides": {"categories": {"education": "Education </script>"}}}}
@@ -117,8 +119,11 @@ class VisualizationTests(unittest.TestCase):
                      "INPUT_DIR", "INPUT_FILE", "OUTPUTS_DIR", "ANALYSIS_CONFIG", "RUN_DIR",
                      "REPORTS_DIR", "FIGURES_DIR", "WORK_DIR", "THEMATIC_DIR",
                      "SOURCE_CONFIG", "SHEET_NAMES", "HEADER_ROWS_BY_SHEET")}), \
-                 contextlib.redirect_stdout(io.StringIO()):
+                 patch("map_data.urlopen", side_effect=URLError("offline")) as network, \
+                 contextlib.redirect_stdout(io.StringIO()) as output:
                 f.main()
+            network.assert_called_once()
+            self.assertIn("Offline mode. GitHub is unreachable.", output.getvalue())
             folder = next((root / "outputs").glob("*/book"))
             manifest = json.loads((folder / "run_manifest.json").read_text())
             self.assertEqual(manifest["visualization"], config["visualization"])

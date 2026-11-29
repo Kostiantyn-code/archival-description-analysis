@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from http.client import HTTPException
 import json
 import platform
 from copy import copy
@@ -17,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from textwrap import fill
 from typing import Any, Iterable
+from urllib.error import HTTPError
 
 
 from models import Issue, Category, ConceptMatch, Record, CATEGORY_RULE_FIELDS
@@ -29,7 +31,8 @@ from geography import (
     write_registry_suggestions,
     write_maps as write_geography_maps,
 )
-from map_data import MapData, prepare_map_data, read_basemap
+from map_data import MapData, RELEASE_PAGE, newer_release_tag, prepare_map_data, read_basemap, read_release
+from update_program import update_command_available
 from theme_links import write_theme_links
 from html_report import html_report_paths, write_html_report
 from report_utils import write_csv
@@ -2656,6 +2659,28 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
             "message": ""}
 
 
+def prepare_startup_data() -> MapData:
+    if not ANALYSIS_CONFIG.get("maps", {}).get("auto_update", False):
+        print(tr("Offline mode. Update checks are disabled in the settings."))
+        return prepare_map_data(False)
+    try:
+        release = read_release()
+    except (HTTPError, HTTPException, ValueError):
+        print(tr("Could not check for updates on GitHub. Analysis continues with local data."))
+        return prepare_map_data(False)
+    except OSError:
+        print(tr("Offline mode. GitHub is unreachable. Analysis continues with local data."))
+        return prepare_map_data(False)
+
+    if tag := newer_release_tag(release, SCRIPT_VERSION):
+        if update_command_available(BASE_DIR):
+            print(tr("Version {0} is available. To update this installation, run {1}",
+                     tag, "python update_program.py"))
+        else:
+            print(tr("Version {0} is available. Download the update from {1}", tag, RELEASE_PAGE + tag))
+    return prepare_map_data(True, release=release)
+
+
 def main() -> None:
     global INPUT_FILE, RUN_DIR
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -2664,7 +2689,7 @@ def main() -> None:
     openpyxl_module, yaml_module, plt = load_dependencies()
     configure_analysis(yaml_module)
     workbooks = input_workbooks()
-    map_data = prepare_map_data(ANALYSIS_CONFIG.get("maps", {}).get("auto_update", False))
+    map_data = prepare_startup_data()
     print(tr('Workbooks to analyse: {0}', len(workbooks)))
     categories, ambiguities, macroblock_labels, dictionary_version = load_dictionaries(yaml_module)
     LANGUAGE_CATEGORIES.clear()

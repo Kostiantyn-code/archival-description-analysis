@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 REPOSITORY = "Kostiantyn-code/archival-description-analysis"
 RELEASE_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 RELEASE_URL = f"https://github.com/{REPOSITORY}/releases/download/"
+RELEASE_PAGE = f"https://github.com/{REPOSITORY}/releases/tag/"
 BASEMAP = ROOT / "maps" / "europe-basemap.geojson"
 CACHE = ROOT / "map-data"
 REGISTRY_ASSET = "reiestr-naselenykh-punktiv.zip"
@@ -72,6 +73,26 @@ def read_release() -> dict:
     if not isinstance(release, dict) or not isinstance(release.get("assets"), list):
         raise ValueError("Invalid GitHub release information")
     return release
+
+
+def version_number(version: object) -> tuple[int, int, int] | None:
+    if not isinstance(version, str):
+        return None
+    match = re.fullmatch(r"v?([0-9]{1,9})\.([0-9]{1,9})(?:\.([0-9]{1,9}))?", version)
+    if match:
+        major, minor, patch = match.groups(default="0")
+        return int(major), int(minor), int(patch)
+    return None
+
+
+def newer_release_tag(release: dict, script_version: str) -> str | None:
+    tag = release.get("tag_name")
+    available = version_number(tag)
+    # Development checkouts of the same series already have that release's code.
+    current = version_number(script_version.removesuffix("-dev"))
+    if current is not None and available is not None and available > current:
+        return tag
+    return None
 
 
 def download(asset: dict, destination: Path, maximum: int) -> None:
@@ -135,7 +156,7 @@ def refresh_asset(cache: Path, asset: dict, target: Path, *, archive: bool, noti
         temporary_stamp.replace(stamp)
 
 
-def refresh(cache: Path, basemap: Path, registry: Path | None, notify) -> None:
+def refresh(cache: Path, basemap: Path, registry: Path | None, notify, release: dict | None = None) -> None:
     cache.mkdir(parents=True, exist_ok=True)
     marker = cache / ".last-check"
     supported = {BASEMAP.name: (basemap, False)}
@@ -145,11 +166,12 @@ def refresh(cache: Path, basemap: Path, registry: Path | None, notify) -> None:
             and all(target.is_file() for target, _ in supported.values())):
         return
     marker.unlink(missing_ok=True)
-    try:
-        release = read_release()
-    except UPDATE_ERRORS as error:
-        notify(f"Map update unavailable: {error}")
-        return
+    if release is None:
+        try:
+            release = read_release()
+        except UPDATE_ERRORS as error:
+            notify(f"Map update unavailable: {error}")
+            return
     pending = set(supported)
     for asset in release["assets"]:
         if not isinstance(asset, dict) or asset.get("state") != "uploaded":
@@ -170,14 +192,16 @@ def refresh(cache: Path, basemap: Path, registry: Path | None, notify) -> None:
         marker.touch()
 
 
-def prepare_map_data(auto_update: bool, cache: Path = CACHE, notify=print) -> MapData:
+def prepare_map_data(
+    auto_update: bool, cache: Path = CACHE, notify=print, *, release: dict | None = None,
+) -> MapData:
     basemap = cache / BASEMAP.name
     registry = cache / "registry.release.sqlite"
     local = cache / "registry.sqlite"
     local_checksum = registry_checksum(local, notify)
     if auto_update:
         try:
-            refresh(cache, basemap, None if local_checksum else registry, notify)
+            refresh(cache, basemap, None if local_checksum else registry, notify, release)
         except OSError as error:
             notify(f"Map cache unavailable: {error}")
     if basemap.is_file():
