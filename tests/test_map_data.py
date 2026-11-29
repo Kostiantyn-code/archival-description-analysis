@@ -47,6 +47,7 @@ class MapDataTests(unittest.TestCase):
             output = StringIO()
             with (patch.object(analysis, "ANALYSIS_CONFIG", {"maps": {"auto_update": True}}),
                   patch.object(analysis, "SCRIPT_VERSION", "0.16.9"),
+                  patch.object(analysis, "update_command_available", side_effect=[True, False]),
                   patch.object(analysis, "prepare_map_data", partial(maps.prepare_map_data, cache=cache)),
                   patch.object(maps, "urlopen", side_effect=[
                       BytesIO(metadata), BytesIO(basemap), BytesIO(metadata),
@@ -57,6 +58,7 @@ class MapDataTests(unittest.TestCase):
                 self.assertEqual(analysis.prepare_startup_data(), first)
             requests = [getattr(call.args[0], "full_url", call.args[0]) for call in network.call_args_list]
             self.assertEqual(requests, [maps.RELEASE_API, asset["browser_download_url"], maps.RELEASE_API])
+            self.assertIn("python update_program.py", output.getvalue())
             self.assertIn(maps.RELEASE_PAGE + "v0.16.10", output.getvalue())
 
     def test_update_requires_a_newer_stable_version(self):
