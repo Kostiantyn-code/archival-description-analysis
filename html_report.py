@@ -243,9 +243,10 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         charts = []
         for stem, label in CHARTS.items():
             label = visual.text(label)
-            stems = ("document_types.uk", stem) if stem == "document_types" and visual.language == "uk" else (stem,)
-            image = next((figures / (name + suffix) for name in stems for suffix in (".png", ".svg")
-                          if (figures / (name + suffix)).is_file()), None)
+            if stem == "document_types" and paths[visual.language] != "report.html":
+                stem = f"{stem}.{visual.language}"
+            image = next((figures / (stem + suffix) for suffix in (".png", ".svg")
+                          if (figures / (stem + suffix)).is_file()), None)
             if image:
                 charts.append(f'<figure><img loading="lazy" src="{_url(image, root)}" alt="{_escape(label)}">'
                               f'<figcaption>{_escape(label)}</figcaption></figure>')

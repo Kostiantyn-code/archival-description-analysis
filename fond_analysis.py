@@ -5,6 +5,7 @@ from http.client import HTTPException
 import json
 import platform
 from copy import copy
+from dataclasses import replace
 import re
 import sqlite3
 import statistics
@@ -2291,7 +2292,7 @@ def create_document_type_figure(plt, table_data, components, colors, visual, fil
         source = SOURCE_CONFIG.get(component, {})
         header = (f"{source.get('archive', component)}\n"
                   f"ф. {source.get('fond', '')}, оп. {source.get('inventory', '')}")
-        if visual.language == "en":
+        if visual.language != "uk":
             header = fill(visual.reference(str(source.get('archive', component)),
                                           str(source.get('fond', '')),
                                           str(source.get('inventory', ''))), 28)
@@ -2405,10 +2406,10 @@ def create_figures(plt, records, categories, table_data,
     save_figure(plt, "thematic_categories")
 
     if table_data["document_type_counts"]:
-        create_document_type_figure(plt, table_data, components, colors, visual, "document_types")
-        if visual.language != "uk" and "uk" in visual.report_languages():
+        for language in visual.report_languages():
+            filename = "document_types" if language == visual.language else f"document_types.{language}"
             create_document_type_figure(
-                plt, table_data, components, colors, Visualization("uk"), "document_types.uk",
+                plt, table_data, components, colors, replace(visual, language=language), filename,
             )
 
     coverage_keys = ["subject", "context_only", "unclassified"]

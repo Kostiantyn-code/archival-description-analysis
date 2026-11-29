@@ -29,19 +29,25 @@ class Links(HTMLParser):
 
 
 class HtmlReportTests(unittest.TestCase):
-    def test_ukrainian_report_uses_ukrainian_document_chart(self):
+    def test_each_report_language_uses_its_document_chart(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            figures = root / "figures" / "combined"
-            figures.mkdir(parents=True)
-            for stem in ("document_types", "document_types.uk"):
-                (figures / (stem + ".svg")).write_text("fixture")
-            write_html_report(root, "Book.xlsx", {"combined": []}, [], "test", "test", {},
-                              visual=Visualization("en"))
-            uk = (root / "report.uk.html").read_text(encoding="utf-8")
-            en = (root / "report.html").read_text(encoding="utf-8")
-            self.assertIn('src="figures/combined/document_types.uk.svg"', uk)
-            self.assertIn('src="figures/combined/document_types.svg"', en)
+            for primary in ("uk", "en"):
+                with self.subTest(primary=primary):
+                    root = Path(tmp) / primary
+                    figures = root / "figures" / "combined"
+                    figures.mkdir(parents=True)
+                    visual = Visualization(primary)
+                    for code in visual.report_languages():
+                        suffix = "" if code == primary else f".{code}"
+                        (figures / f"document_types{suffix}.svg").write_text("fixture")
+                    write_html_report(root, "Book.xlsx", {"combined": []}, [], "test", "test", {}, visual=visual)
+                    for code in visual.report_languages():
+                        suffix = "" if code == primary else f".{code}"
+                        page = (root / f"report{suffix}.html").read_text(encoding="utf-8")
+                        parser = Links()
+                        parser.feed(page)
+                        self.assertEqual([link for link in parser.targets if "document_types" in link],
+                                         [f"figures/combined/document_types{suffix}.svg"])
 
     def test_report_range_uses_configured_bounds_and_valid_intervals(self):
         with tempfile.TemporaryDirectory() as tmp:
