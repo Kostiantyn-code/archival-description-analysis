@@ -299,14 +299,18 @@ def write_terminology_report(
 ) -> dict[str, int]:
     """Write exact counts and an offline interactive report for one workbook scope."""
     visual = visual or Visualization()
+    # A colon is not allowed in an XLSX sheet name, so this key cannot collide.
+    sheet_keys = {s: "sheet:all" if s == "all" else s for s in sheets}
+    scope_labels = {"all": "Увесь корпус", **{sheet_keys[s]: labels[s] for s in sheets}}
     denominators: Counter[tuple[str, int]] = Counter()
     hits: Counter[tuple[str, int, str]] = Counter()
     index: list[dict] = []
     for record in active:
+        sheet_key = sheet_keys[record.sheet_name]
         decade = decade_of(record)
         if decade is not None:
             denominators["all", decade] += 1
-            denominators[record.sheet_name, decade] += 1
+            denominators[sheet_key, decade] += 1
         for term_id, matched_form in term_matcher(record.title_raw, record.language):
             term = next(item for item in TERMS if item[0] == term_id)
             index.append(
@@ -327,11 +331,11 @@ def write_terminology_report(
             )
             if decade is not None:
                 hits["all", decade, term_id] += 1
-                hits[record.sheet_name, decade, term_id] += 1
+                hits[sheet_key, decade, term_id] += 1
 
     periods = sorted(decade for sheet, decade in denominators if sheet == "all")
     summary = []
-    for sheet in ["all", *sheets]:
+    for sheet, description in scope_labels.items():
         for decade in periods:
             n = denominators[sheet, decade]
             for term_id, term_label, group, _ in TERMS:
@@ -339,9 +343,7 @@ def write_terminology_report(
                 summary.append(
                     {
                         "scope": sheet,
-                        "description": (
-                            "Увесь корпус" if sheet == "all" else labels[sheet]
-                        ),
+                        "description": description,
                         "decade": decade,
                         "term_id": term_id,
                         "term": term_label,
@@ -375,16 +377,16 @@ def write_terminology_report(
             (key, visual.label("term_groups", key, label)) for key, label in GROUPS
         ],
         "periods": periods,
-        "descriptions": sheets,
+        "descriptions": list(sheet_keys.values()),
         "labels": [visual.description(s, labels[s]) for s in sheets],
         "colors": [colors[s] for s in sheets],
         "bases": {
             sheet: {d: denominators[sheet, d] for d in periods}
-            for sheet in ["all", *sheets]
+            for sheet in scope_labels
         },
         "values": {
             sheet: {d: {t[0]: hits[sheet, d, t[0]] for t in TERMS} for d in periods}
-            for sheet in ["all", *sheets]
+            for sheet in scope_labels
         },
         "examples": {t[0]: _examples(index, t[0], sheets) for t in TERMS},
     }

@@ -120,6 +120,7 @@ def write_html_report(
     visual: Visualization | None = None,
     language_registry: LanguageRegistry | None = None,
     manifest_path: Path | None = None,
+    year_bounds: tuple[int, int] = (1500, 2099),
 ) -> Path:
     """Write language views of one workbook using shared results and CSV previews."""
     visual = visual or Visualization.from_config({})
@@ -130,7 +131,8 @@ def write_html_report(
     for scope, records in scopes.items():
         active = [record for record in records if record.status == "case"]
         sheets = {record.sheet_name for record in records}
-        years = [year for record in active for year in (record.start_year, record.end_year)
+        years = [year for record in active if record.has_valid_dates(*year_bounds)
+                 for year in (record.start_year, record.end_year)
                  if year is not None]
         prepared[scope] = {
             "files": len(active),
