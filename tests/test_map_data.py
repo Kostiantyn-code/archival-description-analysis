@@ -1,5 +1,6 @@
-from contextlib import closing
-from io import BytesIO
+from contextlib import closing, redirect_stdout
+from functools import partial
+from io import BytesIO, StringIO
 import hashlib
 import json
 from pathlib import Path
@@ -10,6 +11,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 from zipfile import ZipFile
 
+import fond_analysis as analysis
 import map_data as maps
 from geography import write_registry_suggestions
 from tools import city_register
@@ -35,6 +37,34 @@ def release_asset(name, raw):
 
 
 class MapDataTests(unittest.TestCase):
+    def test_startup_offers_update_and_uses_same_release_for_map_data(self):
+        with TemporaryDirectory() as folder:
+            cache = Path(folder)
+            registry_zip(cache / "registry.sqlite")
+            basemap = maps.BASEMAP.read_bytes()
+            asset = release_asset(maps.BASEMAP.name, basemap)
+            metadata = json.dumps({"tag_name": "v0.16.10", "assets": [asset]}).encode()
+            output = StringIO()
+            with (patch.object(analysis, "ANALYSIS_CONFIG", {"maps": {"auto_update": True}}),
+                  patch.object(analysis, "SCRIPT_VERSION", "0.16.9"),
+                  patch.object(analysis, "prepare_map_data", partial(maps.prepare_map_data, cache=cache)),
+                  patch.object(maps, "urlopen", side_effect=[
+                      BytesIO(metadata), BytesIO(basemap), BytesIO(metadata),
+                  ]) as network,
+                  redirect_stdout(output)):
+                first = analysis.prepare_startup_data()
+                self.assertEqual(first.basemap, cache / maps.BASEMAP.name)
+                self.assertEqual(analysis.prepare_startup_data(), first)
+            requests = [getattr(call.args[0], "full_url", call.args[0]) for call in network.call_args_list]
+            self.assertEqual(requests, [maps.RELEASE_API, asset["browser_download_url"], maps.RELEASE_API])
+            self.assertIn(maps.RELEASE_PAGE + "v0.16.10", output.getvalue())
+
+    def test_update_requires_a_newer_stable_version(self):
+        for tag in ("v0.15.9", "v0.16.0", "v0.17.0-rc.1", "arbitrary", None):
+            with self.subTest(tag=tag):
+                self.assertIsNone(maps.newer_release_tag({"tag_name": tag}, "0.16-dev"))
+        self.assertEqual(maps.newer_release_tag({"tag_name": "v0.16.1"}, "0.16-dev"), "v0.16.1")
+
     def test_first_download_caches_both_assets_for_offline_report(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
