@@ -1,0 +1,62 @@
+import contextlib
+import io
+import json
+import unittest
+from dataclasses import replace
+
+import yaml
+
+import fond_analysis as analysis
+from inventory_vocabulary import applies, inventory_profile, profile_concepts
+from models import Record
+from udc_report import evidence_rows
+
+
+class InventoryVocabularyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        analysis.configure_analysis(yaml)
+        cls.categories, cls.ambiguities, cls.blocks, _ = analysis.load_dictionaries(yaml, "uk")
+        cls.profile = inventory_profile()
+
+    def record(self, title):
+        return Record(17, "Опис 1", "11", "11", title, "", "", "", "case", None,
+                      source_archive="ДАМО", source_fond="230", source_inventory="1")
+
+    def classify(self, *records):
+        with contextlib.redirect_stdout(io.StringIO()):
+            analysis.classify_records(records, self.categories, self.ambiguities, list(self.blocks))
+
+    def test_debt_collection_has_two_distinct_subjects_with_locators(self):
+        record = self.record("Про стягнення боргу по векселю")
+        self.classify(record)
+        self.assertEqual(set(record.categories), {"economy", "law_and_police"})
+        concepts = {c["id"]: c for c in analysis.analysis_languages().reference["concepts"]}
+        concepts.update(profile_concepts(self.profile))
+        rows = [r for r in evidence_rows([record], concepts) if r.get("inventory_attestations")]
+        self.assertEqual({r["udc_codes"] for r in rows}, {"33", "34"})
+        for row in rows:
+            self.assertEqual((row["decision"], row["evidence_origin"]), ("subject", "title"))
+            self.assertEqual(set(json.loads(row["inventory_attestations"])),
+                             set(row["matched_dictionary_terms"].split(" | ")))
+
+    def test_scope_and_section(self):
+        title = "Про порядок землекористування"
+        base = self.record(title)
+        others = [replace(base, **{key: value}) for key, value in (
+            ("source_archive", "ЦДІАК"), ("source_inventory", "5"), ("source_fond", "356"))]
+        section = replace(base, title_raw="Петренко Іван", thematic_section=title)
+        self.classify(base, *others, section)
+        self.assertIn("economy", base.categories)
+        for record in [*others, section]:
+            self.assertNotIn("economy", record.categories)
+        self.assertFalse(applies(replace(base, language="ru"), self.profile))
+
+    def test_occupation_and_family_maintenance(self):
+        doctor = self.record("Про представлення до нагородження головного лікаря військового тимчасового шпиталю")
+        family = self.record("Про стягнення коштів на утримання хворої дружини та малолітніх дітей")
+        self.classify(doctor, family)
+        self.assertIn("public_administration", doctor.categories)
+        self.assertIn("healthcare", doctor.context_categories)
+        self.assertNotIn("healthcare", doctor.categories)
+        self.assertNotIn("healthcare", family.categories)

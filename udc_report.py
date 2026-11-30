@@ -1,5 +1,10 @@
 """Export the vocabulary alignment and the evidence used by the classifier."""
 
+import json
+from functools import lru_cache
+
+from inventory_vocabulary import inventory_profile, profile_concepts
+from language_packs import REGISTRY, cached_registry
 from report_utils import write_csv
 
 
@@ -8,10 +13,23 @@ EVIDENCE_FIELDS = [
     "language", "title_original", "evidence_origin", "evidence_text", "category_id",
     "decision", "category_score", "rule_id", "concept_id", "concept_role",
     "matched_dictionary_terms", "udc_codes", "udc_relation", "legacy_evidence",
+    "category_udc_anchors", "inventory_attestations",
 ]
 
 
+@lru_cache(maxsize=1)
+def category_anchors():
+    """The scope of a subject rubric, independent of the language of a title."""
+    anchors = {}
+    for concept in [*cached_registry(REGISTRY).reference["concepts"], *profile_concepts(inventory_profile()).values()]:
+        if concept["kind"] == "subject":
+            anchors.setdefault(concept["category"], set()).update(concept["udc_codes"])
+    return {key: sorted(codes) for key, codes in anchors.items()}
+
+
 def evidence_rows(records, concepts):
+    profile_groups = inventory_profile()["groups"]
+    anchors = category_anchors()
     for record in records:
         if record.status != "case":
             continue
@@ -30,6 +48,7 @@ def evidence_rows(records, concepts):
                 inherited = decision == "subject" and category in record.inherited_categories
                 row = {
                     **base, "category_id": category, "decision": decision,
+                    "category_udc_anchors": " | ".join(anchors.get(category, [])),
                     "category_score": record.scores.get(category, "") if decision == "subject" else "",
                     "evidence_origin": "inventory_section" if inherited else "title",
                     "evidence_text": record.thematic_section if inherited else record.title_raw,
@@ -43,17 +62,32 @@ def evidence_rows(records, concepts):
                 for match in matches[category]:
                     for cid, forms in match.matches.items():
                         concept = concepts[cid]
+                        attestations = profile_groups.get(cid, {}).get("attestations", {})
                         yield {
                             **row, "rule_id": match.rule_id, "concept_id": cid,
                             "concept_role": concept["kind"],
                             "matched_dictionary_terms": " | ".join(forms),
                             "udc_codes": " | ".join(concept["udc_codes"]),
                             "udc_relation": concept["udc_relation"],
+                            "inventory_attestations": json.dumps(
+                                {form: attestations[form] for form in forms}, ensure_ascii=False
+                            ) if attestations else "",
                         }
 
 
 def write_udc_tables(directory, records, registry):
     alignment = list(registry.alignment_rows())
-    write_csv(directory / "vocabulary_alignment.csv", list(alignment[0]), alignment)
+    fields = [*alignment[0], "inventory_dictionary_version"]
+    local_concepts = profile_concepts(inventory_profile())
+    for cid, concept in local_concepts.items():
+        alignment.append({
+            "concept_id": cid, "category": concept["category"], "role": concept["kind"],
+            "udc_codes": " | ".join(concept["udc_codes"]), "udc_relation": concept["udc_relation"],
+            "scope_note": "ДАМО, ф. 230, оп. 1–4; dictionaries/damo230.yaml",
+            "terms_uk": " | ".join(concept["terms"]),
+            "inventory_dictionary_version": inventory_profile()["version"],
+        })
+    write_csv(directory / "vocabulary_alignment.csv", fields, alignment)
     concepts = {concept["id"]: concept for concept in registry.reference["concepts"]}
+    concepts.update(local_concepts)
     write_csv(directory / "thematic_evidence.csv", EVIDENCE_FIELDS, evidence_rows(records, concepts))
