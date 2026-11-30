@@ -53,13 +53,12 @@ def evidence_rows(records, concepts):
                     "evidence_origin": "inventory_section" if inherited else "title",
                     "evidence_text": record.thematic_section if inherited else record.title_raw,
                 }
-                if category not in matches:
-                    for reason in reasons:
-                        if inherited and reason.startswith("inventory_section:"):
-                            continue
+                concept_matches = matches.get(category, ())
+                mapped = {match.evidence() for match in concept_matches}
+                for reason in reasons:
+                    if reason not in mapped and not (inherited and reason.startswith("inventory_section:")):
                         yield {**row, "udc_relation": "not_mapped", "legacy_evidence": reason}
-                    continue
-                for match in matches[category]:
+                for match in concept_matches:
                     for cid, forms in match.matches.items():
                         concept = concepts[cid]
                         attestations = profile_groups.get(cid, {}).get("attestations", {})
@@ -77,7 +76,7 @@ def evidence_rows(records, concepts):
 
 def write_udc_tables(directory, records, registry):
     alignment = list(registry.alignment_rows())
-    fields = [*alignment[0], "inventory_dictionary_version", "manual_entries", "scope_reference_url"]
+    fields = [*alignment[0], "inventory_dictionary_version", "manual_entries", "scope_reference_url", "match_mode"]
     profile = inventory_profile()
     local_concepts = profile_concepts(profile)
     for cid, concept in local_concepts.items():
@@ -91,6 +90,7 @@ def write_udc_tables(directory, records, registry):
             "inventory_dictionary_version": profile["sources"][source],
             "manual_entries": " | ".join(group.get("manual_entries", ())),
             "scope_reference_url": group.get("scope_reference_url", ""),
+            "match_mode": group.get("match_mode", "phrase"),
         })
     write_csv(directory / "vocabulary_alignment.csv", fields, alignment)
     concepts = {concept["id"]: concept for concept in registry.reference["concepts"]}

@@ -28,6 +28,10 @@ def inventory_profile():
     data["groups"].update(supplement["groups"])
     data["version"] = supplement["version"]
     for key, group in data["groups"].items():
+        if group.get("kind", "subject") not in {"subject", "context"}:
+            raise ValueError(f"{key}: invalid evidence role")
+        if group.get("match_mode") not in {None, "annual_heading", "appointment_role"}:
+            raise ValueError(f"{key}: invalid matching condition")
         if not key.startswith("damo230_") or not group["attestations"]:
             raise ValueError(f"Invalid archival concept: {key}")
         for term, locator in group["attestations"].items():
@@ -49,7 +53,8 @@ def applies(record, profile):
 
 def profile_concepts(profile):
     return {
-        cid: {"id": cid, "kind": "subject", "category": group["category"],
+        cid: {"id": cid, "kind": group.get("kind", "subject"), "category": group["category"],
+              "match_mode": group.get("match_mode"),
               "terms": list(group["attestations"]), "udc_codes": group["udc_codes"],
               "udc_relation": "broader_subject_anchor"}
         for cid, group in profile["groups"].items()

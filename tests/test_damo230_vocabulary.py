@@ -83,3 +83,57 @@ class InventoryVocabularyTests(unittest.TestCase):
                 for key in group["manual_entries"]:
                     self.assertEqual(manual[key]["category_id"], group["category"])
                 self.assertTrue(group["scope_reference_url"].startswith("https://"))
+
+    def test_identical_and_nested_phrases_keep_both_sources_but_score_once(self):
+        price = self.record("Про вартість утримання хворих нижніх чинів у лікарні")
+        dismissal = self.record("Про звільнення зі служби")
+        self.classify(price, dismissal)
+        self.assertEqual(price.scores["economy"], 3)
+        self.assertEqual(len(price.subject_matches["economy"]), 2)
+        self.assertEqual(dismissal.scores["public_administration"], 3)
+
+    def test_office_as_document_creator_and_as_subject(self):
+        land = self.record("Рапорти міської думи з резолюціями військового губернатора про відведення земельних ділянок")
+        annual = self.record("Протоколи Миколаївського особливого у міських справах присутствія за 1877 рік")
+        school = self.record("Протоколи Миколаївського особливого у міських справах присутствія. Листування про придбання місця для будівництва жіночої прогімназії")
+        self.classify(land, annual, school)
+        for record in (land, school):
+            self.assertNotIn("public_administration", record.categories)
+            self.assertIn("public_administration", record.context_categories)
+        self.assertIn("public_administration", annual.categories)
+        self.assertIn("education", school.categories)
+
+    def test_appointment_requires_action_and_role_in_one_phrase(self):
+        officer = self.record("Справа про призначення унтер-офіцера Кумані Єгора (Кумани Егора) наглядачем Севастопольської карантинної контори")
+        teacher = self.record("Про призначення вчителем музики")
+        aid = self.record("Про призначення допомоги наглядачем карантинної контори")
+        separate = self.record("Про призначення. Лист подано наглядачем")
+        self.classify(officer, teacher, aid, separate)
+        for record in (officer, teacher):
+            self.assertIn("public_administration", record.categories)
+        for record in (aid, separate):
+            self.assertNotIn("public_administration", record.categories)
+
+    def test_insurance_and_fire_service_are_scoped(self):
+        policy = self.record("Про порядок страхування міських будівель")
+        fire = self.record("Про упорядкування дій пожежних команд")
+        sender = self.record("Лист страхового товариства")
+        elsewhere = replace(policy, source_fond="356")
+        self.classify(policy, fire, sender, elsewhere)
+        self.assertIn("economy", policy.categories)
+        self.assertIn("public_administration", fire.categories)
+        self.assertNotIn("economy", sender.categories)
+        self.assertNotIn("economy", elsewhere.categories)
+
+    def test_rerun_with_unsupported_language(self):
+        record = self.record("Про стягнення боргу по векселю")
+        self.classify(record)
+        self.assertTrue(record.categories)
+        record.language = "fr"
+        self.classify(record)
+        self.classify(record)
+        self.assertEqual(record.review_flags, ["unsupported_language: fr"])
+        for key in ("categories", "category_labels", "macroblocks", "scores", "evidence",
+                    "context_categories", "context_category_labels", "context_evidence",
+                    "subject_matches", "context_matches", "inherited_categories"):
+            self.assertFalse(getattr(record, key), key)

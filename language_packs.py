@@ -6,12 +6,14 @@ from the language used to present the report.
 
 from __future__ import annotations
 from dataclasses import dataclass
+from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 import re
 import unicodedata
 import yaml
 from models import CATEGORY_RULE_FIELDS, ConceptMatch
+from text_matching import cached_item_tokens, normalize_text, tokenize
 
 ROOT = Path(__file__).resolve().parent
 REGISTRY = ROOT / "dictionaries" / "en.yaml"
@@ -385,25 +387,102 @@ def personal_section_matches(title, language):
     )
 
 
-def evaluate_concepts(matches, concepts, rules, category_id):
-    """Score each shared concept once; preserve matched lexical evidence."""
-    hits = {c["id"]: [term for term in c["terms"] if matches(term)] for c in concepts}
-    score, subject, context = 0, [], []
+class ConceptIndex:
+    """Look up masked title n-grams in the vocabulary for one category and language."""
+
+    def __init__(self, concepts, language):
+        self.by_width = defaultdict(lambda: defaultdict(list))
+        self.guards = {}
+        for concept in concepts:
+            for rank, term in enumerate(concept["terms"]):
+                words = cached_item_tokens(term, language)
+                if not words:
+                    continue
+                key = concept["id"], rank, term
+                self.by_width[len(words)][words].append(key)
+                mode = concept.get("match_mode")
+                if mode == "annual_heading":
+                    self.guards[key] = re.compile(
+                        r"^\s*(?P<form>" + re.escape(term) + r")\s+за\s+\d{4}\s+(?:рік|р\.)[.\s]*$"
+                    )
+                elif mode == "appointment_role":
+                    # Instrumental office after the appointment, within a single phrase.
+                    self.guards[key] = re.compile(
+                        r"(?<!\w)призначення(?:\s+\(?(?!(?:допомоги|коштів|пенсії|виплати|та|і|для|щодо)\b)"
+                        r"[\w'-]+\)?){0,8}\s+(?P<form>" + re.escape(term) + r")(?!\w)"
+                    )
+
+    def find(self, tokens, title):
+        hits = defaultdict(lambda: defaultdict(set))
+        normalized = normalize_text(title)
+        allowed_starts = {}
+        for width, vocabulary in self.by_width.items():
+            for start in range(len(tokens) - width + 1):
+                phrase = tuple(tokens[start:start + width])
+                variants = [phrase]
+                if width == 1 and "-" in phrase[0]:
+                    variants.extend((part,) for part in phrase[0].split("-"))
+                for variant in variants:
+                    for key in vocabulary.get(variant, ()):
+                        guard = self.guards.get(key)
+                        if guard is not None:
+                            if key not in allowed_starts:
+                                allowed_starts[key] = {
+                                    len(tokenize(normalized[:match.start("form")]))
+                                    for match in guard.finditer(normalized)
+                                }
+                            if start not in allowed_starts[key]:
+                                continue
+                        cid, rank, term = key
+                        hits[cid][rank, term].add((start, start + width))
+        return hits
+
+
+def independent_support(groups):
+    """Credit each group once, using distinct non-overlapping title passages."""
+    if len(groups) < 2:
+        return len(groups)
+    passages = {}
+    end = -1
+    for span in sorted(set().union(*groups)):
+        if span[0] >= end:
+            passage = span[0]
+        passages[span] = passage
+        end = max(end, span[1])
+    options = {frozenset(passages[s] for s in group) for group in groups}
+    assigned = {}
+
+    def assign(group, visited):
+        for passage in sorted(group - visited):
+            visited.add(passage)
+            if passage not in assigned or assign(assigned[passage], visited):
+                assigned[passage] = group
+                return True
+        return False
+
+    return sum(assign(group, set()) for group in options)
+
+
+def evaluate_concepts(index, tokens, title, concepts, rules, category_id):
+    positions = index.find(tokens, title)
+    hits = {cid: [term for _, term in sorted(forms)] for cid, forms in positions.items()}
+    supports, subject, context = [], [], []
     for concept in concepts:
-        forms = hits[concept["id"]]
+        cid = concept["id"]
+        forms = hits.get(cid)
         if not forms or concept["category"] != category_id:
             continue
         evidence = ConceptMatch({concept["id"]: forms})
         if concept["kind"] == "subject":
-            score += 3
+            supports.append(set().union(*positions[cid].values()))
             subject.append(evidence)
         else:
             context.append(evidence)
     for rule in rules:
-        if all(hits[cid] for cid in rule["all"]) and any(
-            hits[cid] for cid in rule["any"]
+        if all(cid in hits for cid in rule["all"]) and any(
+            cid in hits for cid in rule["any"]
         ):
-            score += 3
-            used = [cid for cid in rule["all"] + rule["any"] if hits[cid]]
+            used = [cid for cid in rule["all"] + rule["any"] if cid in hits]
+            supports.append(set().union(*(spans for cid in used for spans in positions[cid].values())))
             subject.append(ConceptMatch({cid: hits[cid] for cid in used}, rule["id"]))
-    return score, subject, context
+    return 3 * independent_support(supports), subject, context
