@@ -7,11 +7,26 @@ import re
 from language_packs import read_mapping
 
 PROFILE = Path(__file__).resolve().parent / "dictionaries" / "damo230.yaml"
+SUPPLEMENT = PROFILE.with_name("damo230_supplement.yaml")
 
 
 @lru_cache(maxsize=1)
 def inventory_profile():
     data = read_mapping(PROFILE)
+    supplement = read_mapping(SUPPLEMENT)
+    if supplement["base_version"] != data["version"]:
+        raise ValueError("The DAMO 230 supplement requires a different base dictionary")
+    duplicates = data["groups"].keys() & supplement["groups"].keys()
+    if duplicates:
+        raise ValueError(f"Duplicate DAMO 230 concepts: {sorted(duplicates)}")
+    data["sources"] = {}
+    for path, component in ((PROFILE, data), (SUPPLEMENT, supplement)):
+        source = "dictionaries/" + path.name
+        data["sources"][source] = component["version"]
+        for group in component["groups"].values():
+            group["source"] = source
+    data["groups"].update(supplement["groups"])
+    data["version"] = supplement["version"]
     for key, group in data["groups"].items():
         if not key.startswith("damo230_") or not group["attestations"]:
             raise ValueError(f"Invalid archival concept: {key}")
