@@ -2657,6 +2657,7 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
         "analysis_languages": {code: registry.metadata(code) for code in sorted({r.language for r in records})},
         "inventory_vocabulary": {
             "source": "dictionaries/damo230.yaml", "version": inventory_profile()["version"],
+            "sources": inventory_profile()["sources"],
             "applied_sheets": sorted({r.sheet_name for r in records if r.status == "case" and applies(r, inventory_profile())}),
         },
         "udc_alignment": {

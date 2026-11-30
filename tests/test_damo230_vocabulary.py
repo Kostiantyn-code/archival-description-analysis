@@ -60,3 +60,26 @@ class InventoryVocabularyTests(unittest.TestCase):
         self.assertIn("healthcare", doctor.context_categories)
         self.assertNotIn("healthcare", doctor.categories)
         self.assertNotIn("healthcare", family.categories)
+
+    def test_supplement_preserves_the_scope_of_a_permit_and_an_occupational_mention(self):
+        permit = self.record("Про надання дозволу на видання газети")
+        guard = self.record("Лист начальника карантинної варти")
+        other_fond = replace(permit, source_fond="229")
+        self.classify(permit, guard, other_fond)
+        self.assertIn("public_administration", permit.categories)
+        self.assertIn("culture", permit.categories)
+        self.assertNotIn("economy", guard.categories)
+        self.assertNotIn("public_administration", other_fond.categories)
+
+    def test_supplement_points_to_existing_manual_entries(self):
+        import csv
+        from inventory_vocabulary import PROFILE
+
+        with PROFILE.with_name("damo230_manual.tsv").open(encoding="utf-8", newline="") as source:
+            manual = {row["manual_id"]: row for row in csv.DictReader(source, delimiter="\t")}
+        for group in self.profile["groups"].values():
+            if group["source"].endswith("_supplement.yaml"):
+                self.assertTrue(group["manual_entries"])
+                for key in group["manual_entries"]:
+                    self.assertEqual(manual[key]["category_id"], group["category"])
+                self.assertTrue(group["scope_reference_url"].startswith("https://"))

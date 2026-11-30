@@ -77,15 +77,20 @@ def evidence_rows(records, concepts):
 
 def write_udc_tables(directory, records, registry):
     alignment = list(registry.alignment_rows())
-    fields = [*alignment[0], "inventory_dictionary_version"]
-    local_concepts = profile_concepts(inventory_profile())
+    fields = [*alignment[0], "inventory_dictionary_version", "manual_entries", "scope_reference_url"]
+    profile = inventory_profile()
+    local_concepts = profile_concepts(profile)
     for cid, concept in local_concepts.items():
+        group = profile["groups"][cid]
+        source = group["source"]
         alignment.append({
             "concept_id": cid, "category": concept["category"], "role": concept["kind"],
             "udc_codes": " | ".join(concept["udc_codes"]), "udc_relation": concept["udc_relation"],
-            "scope_note": "ДАМО, ф. 230, оп. 1–4; dictionaries/damo230.yaml",
+            "scope_note": f"ДАМО, ф. 230, оп. 1–4; {source}",
             "terms_uk": " | ".join(concept["terms"]),
-            "inventory_dictionary_version": inventory_profile()["version"],
+            "inventory_dictionary_version": profile["sources"][source],
+            "manual_entries": " | ".join(group.get("manual_entries", ())),
+            "scope_reference_url": group.get("scope_reference_url", ""),
         })
     write_csv(directory / "vocabulary_alignment.csv", fields, alignment)
     concepts = {concept["id"]: concept for concept in registry.reference["concepts"]}
