@@ -1,0 +1,52 @@
+"""Attested subject expressions in the four Ukrainian inventories of DAMO fond 230."""
+from dataclasses import replace
+from functools import lru_cache
+from pathlib import Path
+import re
+
+from language_packs import read_mapping
+
+PROFILE = Path(__file__).resolve().parent / "dictionaries" / "damo230.yaml"
+
+
+@lru_cache(maxsize=1)
+def inventory_profile():
+    data = read_mapping(PROFILE)
+    for key, group in data["groups"].items():
+        if not key.startswith("damo230_") or not group["attestations"]:
+            raise ValueError(f"Invalid archival concept: {key}")
+        for term, locator in group["attestations"].items():
+            if not term.strip() or not re.fullmatch(r"[1-4]:[1-9][0-9]*", locator):
+                raise ValueError(f"{key}: invalid attestation for {term!r}")
+        if not group["udc_codes"] or not all(re.fullmatch(r"[0-9./]+", c) for c in group["udc_codes"]):
+            raise ValueError(f"{key}: invalid UDC anchor")
+    return data
+
+
+def applies(record, profile):
+    return (
+        record.language == profile["language"]
+        and record.source_archive.casefold().strip() == profile["archive"].casefold()
+        and record.source_fond == profile["fond"]
+        and record.source_inventory in profile["inventories"]
+    )
+
+
+def profile_concepts(profile):
+    return {
+        cid: {"id": cid, "kind": "subject", "category": group["category"],
+              "terms": list(group["attestations"]), "udc_codes": group["udc_codes"],
+              "udc_relation": "broader_subject_anchor"}
+        for cid, group in profile["groups"].items()
+    }
+
+
+def extend_categories(categories, concepts):
+    return [
+        replace(category, concepts=[
+            *category.concepts,
+            *(concept for concept in concepts.values() if concept["category"] == category.id),
+        ])
+        for category in categories
+    ]
+

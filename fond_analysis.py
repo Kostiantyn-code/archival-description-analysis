@@ -38,7 +38,8 @@ from update_program import update_command_available
 from theme_links import write_theme_links
 from html_report import html_report_paths, write_html_report
 from report_utils import write_csv
-from udc_report import write_udc_tables
+from udc_report import category_anchors, write_udc_tables
+from inventory_vocabulary import applies, extend_categories, inventory_profile, profile_concepts
 from localization import (
     CATALOG as PRESENTATION_CATALOG, REPORT_CATALOG, Report, Visualization,
 )
@@ -842,6 +843,8 @@ def classify_records(
     print_classification_progress(0, total, started_at)
 
     supported_languages = set(analysis_languages().languages)
+    profile = inventory_profile()
+    inventory_categories = extend_categories(categories, profile_concepts(profile))
     for processed, record in enumerate(active_records, start=1):
         record.subject_matches.clear()
         record.context_matches.clear()
@@ -863,7 +866,8 @@ def classify_records(
             record.context_evidence,
             record.review_flags,
         ) = classify_title(
-            record.title_raw, categories, ambiguities, macroblock_order,
+            record.title_raw, inventory_categories if applies(record, profile) else categories,
+            ambiguities, macroblock_order,
             language=record.language, subject_matches=record.subject_matches,
             context_matches=record.context_matches,
         )
@@ -979,13 +983,16 @@ CLASSIFICATION_INDEX_FIELDS = [
     "categories", "category_labels", "classification_type",
     "classification_confidence", "scores", "evidence", "context_categories",
     "context_labels", "context_evidence", "section_label", "thematic_section", "start_year",
-    "end_year", "chronology_basis",
+    "end_year", "chronology_basis", "category_udc_anchors",
 ]
 
 
 def classification_index_row(record: Record) -> dict[str, Any]:
     base = record_to_row(record)
     return {
+        "category_udc_anchors": json.dumps({
+            cid: category_anchors().get(cid, []) for cid in record.categories
+        }, ensure_ascii=False),
         "record_uid": base["record_uid"],
         "source": record.source_id,
         "archive": record.source_archive,
@@ -1074,11 +1081,12 @@ def write_combined_indexes(
     write_csv(
         tables_dir / "thematic_summary.csv",
         [
-            "category_id", "category_label", "macroblock", "export_file",
+            "category_id", "category_label", "macroblock", "export_file", "category_udc_anchors",
             *THEMATIC_COUNT_FIELDS,
         ],
         (
-            {**row, "export_file": category.export_filename}
+            {**row, "export_file": category.export_filename,
+             "category_udc_anchors": " | ".join(category_anchors().get(category.id, []))}
             for category, row in zip(categories, category_rows)
         ),
     )
@@ -2647,6 +2655,10 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
         "report_language": visual.language,
         "html_reports": html_report_paths(visual),
         "analysis_languages": {code: registry.metadata(code) for code in sorted({r.language for r in records})},
+        "inventory_vocabulary": {
+            "source": "dictionaries/damo230.yaml", "version": inventory_profile()["version"],
+            "applied_sheets": sorted({r.sheet_name for r in records if r.status == "case" and applies(r, inventory_profile())}),
+        },
         "udc_alignment": {
             "reference_version": registry.reference["version"],
             "provenance": registry.reference.get("provenance", {}),
