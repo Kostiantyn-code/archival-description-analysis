@@ -8,9 +8,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from text_matching import (
     MATCH_LANGUAGE, contains_item, item_matcher, mask_item, stem_tokens,
 )
+from language_packs import ConceptIndex, independent_support
 
 
 class MatchingTests(unittest.TestCase):
+    def test_concept_index_preserves_masked_multilingual_and_hyphen_matches(self):
+        forms = ["суд", "морський", "морський порт", "нагляду", "порт",
+                 "военно-морской", "naval port", "porto", "lučka uprava"]
+        title = "суд військово-морський порт военно-морской naval port porto lučka uprava"
+        for language in ("uk", "ru", "en", "it", "hr"):
+            token = MATCH_LANGUAGE.set(language)
+            try:
+                index = ConceptIndex([{"id": "test", "terms": forms}], language)
+                tokens = stem_tokens(title)
+                for masked in (tokens, mask_item(tokens, "порт")):
+                    result = index.find(masked, title)
+                    self.assertEqual({form for _, form in result["test"]},
+                                     {form for form in forms if contains_item(masked, form)})
+            finally:
+                MATCH_LANGUAGE.reset(token)
+
+    def test_independent_passages_get_separate_credit(self):
+        groups = [{(0, 3)}, {(1, 3)}, {(4, 5)}, {(4, 5)}]
+        self.assertEqual(independent_support(groups), 2)
+        self.assertEqual(independent_support(list(reversed(groups))), 2)
+
     def test_index_matches_direct_search(self):
         randomizer = random.Random(230)
         words = ['суд', 'судно', 'військово-морський', 'военно-морской',

@@ -81,6 +81,19 @@ class UdcReportTests(unittest.TestCase):
             self.assertTrue(any(row["language"] == "ru" and row["udc_relation"] == "not_mapped" for row in evidence))
             self.assertFalse(any(row["language"] == "fr" for row in evidence))
             tables = report / "tables"
+            self.assertIn("dictionaries/damo230_manual.tsv", manifest["sha256"])
+            all_cases = read_csv(tables / "classification_index.csv")
+            for filename, predicate in (
+                ("topic_unclassified_cases.csv", lambda r: not r["categories"]),
+                ("unclassified_cases.csv", lambda r: not r["categories"] and not r["context_categories"]),
+                ("context_only_cases.csv", lambda r: not r["categories"] and r["context_categories"]),
+            ):
+                expected = {r["record_uid"] for r in all_cases if predicate(r)}
+                for directory in (tables, tables / "combined"):
+                    self.assertEqual({r["record_uid"] for r in read_csv(directory / filename)}, expected)
+            combined = next(r for r in manifest["source_summary"] if r["source"] == "combined")
+            self.assertEqual(combined["subject_excluding_documentary"] + combined["documentary_only"],
+                             combined["subject"])
             for path in (tables / "combined/category_counts.csv", tables / "thematic_summary.csv"):
                 education = next(row for row in read_csv(path) if row["category_id"] == "education")
                 self.assertEqual(education["total_titles"], "5")

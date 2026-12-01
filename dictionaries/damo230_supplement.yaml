@@ -1,4 +1,4 @@
-version: 1.1.0
+version: 1.2.0
 base_version: 1.0.0
 groups:
   damo230_followup_finance:
@@ -380,12 +380,15 @@ groups:
       про службу: 1:111
       проведення виборів: 1:2408
       проведення ревізії: 1:2306
-      протокол миколаївського особливого: 1:8301
       протоколи засідань: 1:7343
       проходять службу: 1:850
       проєкту статуту: 1:3899
       ревізію книг: 1:1430
-      резолюцією військового губернатора: 1:195
+      правителя його канцелярії на адресованих їм документах: 1:3079
+      нагороджених відзнаками: 1:549
+      подання чиновників до нагородження: 1:829
+      упорядкування дій пожежних команд: 1:78
+      порядок комплектування поліцейських та пожежних команд: 1:8922
       рух справ: 1:2250
       рішення зібрань: 1:9691
       складання присяги: '2:22'
@@ -696,3 +699,52 @@ groups:
       політичних в'язнів: 1:8911
       посиленої охорони у губерніях: 1:10193
     scope_reference_url: https://slovnyk.me/dict/sum/благонадійний
+  damo230_office_context:
+    category: public_administration
+    kind: context
+    udc_codes: ['35']
+    manual_entries: [M08]
+    scope_reference_url: https://vocabularies.unesco.org/unesco/en/page/concept1367
+    attestations:
+      протоколи миколаївського особливого у міських справах присутствія: 1:8348
+      резолюцією військового губернатора: 1:195
+  damo230_annual_minutes:
+    category: public_administration
+    match_mode: annual_heading
+    udc_codes: ['35']
+    manual_entries: [M08]
+    scope_reference_url: https://vocabularies.unesco.org/unesco/en/page/concept1367
+    attestations:
+      протоколи миколаївського особливого у міських справах присутствія: 1:8348
+  damo230_appointment:
+    category: public_administration
+    match_mode: appointment_role
+    udc_codes: ['35']
+    manual_entries: [M08]
+    scope_reference_url: https://vocabularies.unesco.org/unesco/en/page/concept1367
+    attestations:
+      наглядачем: '1:23'
+      канцелярським службовцем: 1:195
+      вчителем: 1:314
+  damo230_school_building:
+    category: education
+    udc_codes: ['37']
+    manual_entries: [M25]
+    scope_reference_url: https://vocabularies.unesco.org/unesco/en/page/concept3672
+    attestations:
+      будівництва жіночої прогімназії: 1:11419
+  damo230_insurance:
+    category: economy
+    udc_codes: ['368']
+    manual_entries: [M24]
+    scope_reference_url: https://vocabularies.unesco.org/unesco/en/page/concept3214
+    attestations:
+      страхування міських будівель: 1:503
+      страхування будинків: 1:4959
+      страхування каботажних суден: 1:6025
+      страхування від вогню будівлі: 1:7475
+      страхування службовцями майна: 1:8823
+      страхування від вогню майна: 1:9692
+      від вогню страхування за: 1:9769
+      страхування будівель від вогню: 1:10109
+      нестрахування казенних будівель: 1:10192

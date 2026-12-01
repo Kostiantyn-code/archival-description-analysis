@@ -45,7 +45,7 @@ from localization import (
 )
 from language_packs import (
     LanguageRegistry, REGISTRY as LANGUAGE_REGISTRY, cached_registry,
-    evaluate_concepts, pack_content, lexical_patterns, structural_patterns,
+    ConceptIndex, evaluate_concepts, pack_content, lexical_patterns, structural_patterns,
     personal_section_matches,
 )
 from text_matching import (
@@ -66,7 +66,7 @@ from text_matching import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-SCRIPT_VERSION = "0.16-dev"
+SCRIPT_VERSION = "0.17.0"
 CONFIG_DIR = BASE_DIR / "config"
 INPUT_DIR = BASE_DIR / "input"
 INPUT_FILE = INPUT_DIR / "input.xlsx"
@@ -694,6 +694,7 @@ def classify_title(
     *,
     subject_matches: dict[str, list[ConceptMatch]] | None = None,
     context_matches: dict[str, list[ConceptMatch]] | None = None,
+    concept_indexes=None,
 ):
     if language not in {"uk", "ru"} and language not in LANGUAGE_CATEGORIES:
         import yaml
@@ -706,12 +707,13 @@ def classify_title(
             title, categories if language == "uk" else LANGUAGE_CATEGORIES.get(language, categories),
             ambiguities if language == "uk" else LANGUAGE_AMBIGUITIES.get(language, ambiguities),
             macroblock_order, subject_matches, context_matches,
+            concept_indexes if concept_indexes is not None else {},
         )
     finally:
         MATCH_LANGUAGE.reset(token)
 
 
-def _classify_title(title, categories, ambiguities, macroblock_order, subject_matches, context_matches):
+def _classify_title(title, categories, ambiguities, macroblock_order, subject_matches, context_matches, concept_indexes):
     original_tokens = stem_tokens(title)
     matched_ids: list[str] = []
     matched_labels: list[str] = []
@@ -732,8 +734,11 @@ def _classify_title(title, categories, ambiguities, macroblock_order, subject_ma
         if token_key not in matchers:
             matchers[token_key] = item_matcher(tokens)
         matches = matchers[token_key]
+        key = (MATCH_LANGUAGE.get(), id(category))
+        if key not in concept_indexes:
+            concept_indexes[key] = ConceptIndex(category.concepts, key[0])
         concept_score, concept_evidence, concept_context = evaluate_concepts(
-            matches, category.concepts, category.concept_rules, category.id)
+            concept_indexes[key], tokens, title, category.concepts, category.concept_rules, category.id)
         category_context_evidence = [match.evidence() for match in concept_context]
         for items, label in (
             (category.context_only_phrases, "phrase"),
@@ -845,13 +850,22 @@ def classify_records(
     supported_languages = set(analysis_languages().languages)
     profile = inventory_profile()
     inventory_categories = extend_categories(categories, profile_concepts(profile))
+    concept_indexes = {}
     for processed, record in enumerate(active_records, start=1):
         record.subject_matches.clear()
         record.context_matches.clear()
         record.inherited_categories.clear()
         if record.language not in supported_languages:
             # Do not silently apply a different language's dictionaries.
-            record.review_flags.append("unsupported_language: " + record.language)
+            record.categories = []
+            record.category_labels = []
+            record.macroblocks = []
+            record.scores = {}
+            record.evidence = {}
+            record.context_categories = []
+            record.context_category_labels = []
+            record.context_evidence = {}
+            record.review_flags = ["unsupported_language: " + record.language]
             if processed % update_every == 0 or processed == total:
                 print_classification_progress(processed, total, started_at, finished=processed == total)
             continue
@@ -869,7 +883,7 @@ def classify_records(
             record.title_raw, inventory_categories if applies(record, profile) else categories,
             ambiguities, macroblock_order,
             language=record.language, subject_matches=record.subject_matches,
-            context_matches=record.context_matches,
+            context_matches=record.context_matches, concept_indexes=concept_indexes,
         )
         if record.thematic_section:
             section_key = (record.language, record.thematic_section)
@@ -878,6 +892,7 @@ def classify_records(
                 section_ids, section_labels, _, section_scores, section_evidence, *_ = classify_title(
                     record.thematic_section, categories, ambiguities,
                     macroblock_order, language=record.language, subject_matches=section_matches,
+                    concept_indexes=concept_indexes,
                 )
                 section_results[section_key] = (
                     section_ids, section_labels, section_scores, section_matches, section_evidence,
@@ -892,8 +907,7 @@ def classify_records(
                     record.inherited_categories.add(category_id)
                     if category_id in section_matches:
                         record.subject_matches[category_id] = section_matches[category_id]
-                    else:
-                        record.evidence[category_id].extend(section_evidence[category_id])
+                    record.evidence[category_id].extend(section_evidence[category_id])
             ordered = sorted(
                 zip(record.categories, record.category_labels),
                 key=lambda pair: (-record.scores[pair[0]], pair[1]),
@@ -1035,7 +1049,9 @@ def write_combined_indexes(
 
     for filename, selected in (
         ("classification_index.csv", cases),
-        ("unclassified_cases.csv", unclassified),
+        ("topic_unclassified_cases.csv", unclassified),
+        ("unclassified_cases.csv", [r for r in unclassified if not r.context_categories]),
+        ("context_only_cases.csv", [r for r in unclassified if r.context_categories]),
     ):
         written = write_csv(
             tables_dir / filename, CLASSIFICATION_INDEX_FIELDS,
@@ -2616,6 +2632,9 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
                              "eligible_titles": eligible,
                              "skipped_language_titles": len(cases) - eligible,
                              "subject": sum(bool(r.categories) for r in cases),
+                             "subject_excluding_documentary": sum(
+                                 bool(set(r.macroblocks) - {"documentary"}) for r in cases),
+                             "documentary_only": sum(set(r.macroblocks) == {"documentary"} for r in cases),
                              "context_only": len(table_data["context_only"]),
                              "no_evidence": len(table_data["unclassified"]),
                              "missing_dates": sum(not r.dates_raw for r in cases),
@@ -2631,7 +2650,7 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
 
     tracked = sorted({INPUT_FILE, PRESENTATION_CATALOG, REPORT_CATALOG, GAZETTEER, *BASE_DIR.glob("*.py"),
                       *CONFIG_DIR.glob("*.yaml"), *CONFIG_DIR.glob("*.json"),
-                      *DICTIONARIES_DIR.glob("*.yaml"),
+                      *DICTIONARIES_DIR.glob("*.yaml"), DICTIONARIES_DIR / "damo230_manual.tsv",
                       *(BASE_DIR / "maps").glob("*.html"),
                       map_data.basemap, *(p for p in LEAFLET.rglob("*") if p.is_file())})
     manifest = {
