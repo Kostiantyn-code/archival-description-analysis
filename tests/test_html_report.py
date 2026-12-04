@@ -29,6 +29,41 @@ class Links(HTMLParser):
 
 
 class HtmlReportTests(unittest.TestCase):
+    def test_document_type_details_preserve_inventories_and_report_language(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tables = root / "tables" / "combined"
+            tables.mkdir(parents=True)
+            figures = root / "figures" / "combined"
+            figures.mkdir(parents=True)
+            (figures / "document_types.svg").write_text("chart")
+            with (tables / "document_types_by_description.csv").open(
+                "w", encoding="utf-8-sig", newline=""
+            ) as stream:
+                writer = csv.writer(stream, delimiter=";")
+                writer.writerow(["sheet_name", "description", "document_type_id", "document_type_label",
+                                 "titles", "description_titles_total", "percent_of_description_titles"])
+                writer.writerows([
+                    ["first", "Archive A", "correspondence", "Correspondence and letters", 1, 2, "50.00"],
+                    ["second", "Archive B <source>", "correspondence", "Correspondence and letters", 0, 3, "0.00"],
+                ])
+            write_html_report(root, "Book.xlsx", {"combined": []}, [], "test", "test", {},
+                              visual=Visualization("uk"))
+            uk = (root / "report.html").read_text(encoding="utf-8")
+            en = (root / "report.en.html").read_text(encoding="utf-8")
+            self.assertIn('<figcaption>Згадки типів документів<br><a href="figures/combined/document_types_by_description.html">', uk)
+            self.assertIn('document_types_by_description.en.html">Details by inventory</a>', en)
+            details = (figures / "document_types_by_description.html").read_text(encoding="utf-8")
+            self.assertIn('<a href="../../report.html#scope-0">До головного звіту</a>', details)
+            self.assertIn('<h2>Archive A</h2>', details)
+            self.assertIn('<h2>Archive B &lt;source&gt;</h2>', details)
+            self.assertIn("<td>Листування та листи</td><td>1</td><td>50.00%</td>", details)
+            self.assertIn("<td>Листування та листи</td><td>0</td><td>0.00%</td>", details)
+            details = (figures / "document_types_by_description.en.html").read_text(encoding="utf-8")
+            self.assertIn('<a href="../../report.en.html#scope-0">Back to the main report</a>', details)
+            self.assertIn("Correspondence and letters", details)
+            self.assertIn('../../tables/combined/document_types_by_description.csv', details)
+
     def test_each_report_language_uses_its_document_chart(self):
         with tempfile.TemporaryDirectory() as tmp:
             for primary in ("uk", "en"):

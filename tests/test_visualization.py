@@ -195,6 +195,8 @@ class VisualizationTests(unittest.TestCase):
                     chart = (folder / f"document_types{suffix}.svg").read_text()
                     self.assertIn(form, chart)
                     self.assertIn(axis_caption, chart)
+                    self.assertNotIn("<!-- " + Visualization(code).text("Total:"), chart)
+                    self.assertNotIn(Visualization(code).text("By archival inventory"), chart)
                     if code != "en":
                         self.assertNotIn("Correspondence and letters", chart)
                 page = (folder / "theme_links.html").read_text()

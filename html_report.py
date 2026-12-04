@@ -123,6 +123,51 @@ def _language_switch(paths, visual, tr) -> str:
     return f'<nav class="languages" aria-label="{_escape(tr("Report language"))}">{"".join(links)}</nav>'
 
 
+def _document_type_details(path, csv_path, workbook, scope_title, report, back_url, rows):
+    tr = report.text
+    inventories = {}
+    for row in rows:
+        inventories.setdefault(row["sheet_name"], []).append(row)
+    headings = [tr("Document type"), tr("Titles with a mention"), tr("Share of the inventory")]
+    navigation, sections = [], []
+    for number, entries in enumerate(inventories.values(), start=1):
+        label = _escape(report.csv_value(entries[0], "description"))
+        anchor = f"inventory-{number}"
+        total = entries[0]["description_titles_total"]
+        navigation.append(f'<li><a href="#{anchor}">{label}</a></li>')
+        cells = [
+            (report.csv_value(entry, "document_type_label"), entry["titles"],
+             f'{entry["percent_of_description_titles"]}%' if total != "0" else "—")
+            for entry in sorted(entries, key=lambda entry: int(entry["titles"]), reverse=True)
+        ]
+        sections.append(f'<section id="{anchor}"><h2>{label}</h2>'
+                        f'<p>{_escape(tr("Titles analysed in this inventory: {0}", total))}</p>'
+                        f'{_table(headings, cells, tr=tr)}</section>')
+    title = _escape(tr("Document type mentions by inventory"))
+    csv_url = "../../" + quote(csv_path.as_posix(), safe="/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'''<!doctype html>
+<html lang="{report.visual.language}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>
+body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.55 system-ui,sans-serif}}
+main{{max-width:960px;margin:auto;padding:clamp(12px,4vw,28px)}}a{{color:#245c87}}
+section{{margin-top:32px}}h1,h2{{line-height:1.2}}.table-wrap{{overflow:auto}}
+table{{width:100%;min-width:360px;border-collapse:collapse;background:white}}
+th,td{{padding:8px 12px;border-bottom:1px solid #d7e1ea;text-align:left}}
+th{{background:#e8f0f7}}th:not(:first-child),td:not(:first-child){{text-align:right}}
+</style></head><body><main>
+<p><a href="{_escape(back_url)}">{_escape(tr("Back to the main report"))}</a></p>
+<h1>{title}</h1><p>{_escape(workbook)} · {_escape(scope_title)}</p>
+<p>{_escape(tr("These are mentions in titles. The contents of the underlying files have not been verified."))}</p>
+<p>{_escape(tr("Each share uses all analysed titles in the corresponding inventory. A title can mention several document types."))}</p>
+<p><a href="{_escape(csv_url)}">{_escape(tr("Full CSV table"))}</a></p>
+<nav aria-label="{_escape(tr("Report sections"))}"><ul>{''.join(navigation)}</ul></nav>
+{''.join(sections)}
+</main></body></html>
+''', encoding="utf-8")
+
+
 def write_html_report(
     root: Path, workbook_name: str, scopes: dict[str, list[Record]],
     issues: list[Issue], script_version: str, dictionary_version: str,
@@ -137,8 +182,13 @@ def write_html_report(
     paths = html_report_paths(visual)
     registry = language_registry or LanguageRegistry.load()
     preview = lru_cache(maxsize=None)(_csv_preview)
+    document_details = {}
     prepared = {}
     for scope, records in scopes.items():
+        csv_path = root / "tables" / scope / "document_types_by_description.csv"
+        if csv_path.is_file():
+            with csv_path.open(encoding="utf-8-sig", newline="") as stream:
+                document_details[scope] = list(csv.DictReader(stream, delimiter=";"))
         active = [record for record in records if record.status == "case"]
         sheets = {record.sheet_name for record in records}
         years = [year for record in active if record.has_valid_dates(*year_bounds)
@@ -165,13 +215,15 @@ def write_html_report(
     for code, path in paths.items():
         page_visual = replace(visual, language=code)
         page = _render_report(root, workbook_name, prepared, script_version, dictionary_version,
-                              macroblock_labels, page_visual, registry, manifest_path, paths, preview)
+                              macroblock_labels, page_visual, registry, manifest_path, paths,
+                              preview, document_details)
         (root / path).write_text(page, encoding="utf-8")
     return root / paths[visual.language]
 
 
 def _render_report(root, workbook_name, prepared, script_version, dictionary_version,
-                   macroblock_labels, visual, registry, manifest_path, paths, preview) -> str:
+                   macroblock_labels, visual, registry, manifest_path, paths, preview,
+                   document_details) -> str:
     report = Report(visual)
     tr = report.text
     table = partial(_table, tr=tr)
@@ -253,16 +305,32 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         types = csv_table(tables / "document_type_counts.csv", root, [
             ("document_type_label", tr('Document type')), ("titles", tr('Titles with a mention')),
             ("percent_of_analyzed_titles", tr('% of all files in this scope'))])
+        details_link = ""
+        if rows := document_details.get(scope):
+            suffix = "" if paths[visual.language] == "report.html" else f".{visual.language}"
+            details_path = figures / f"document_types_by_description{suffix}.html"
+            _document_type_details(
+                details_path, (tables / "document_types_by_description.csv").relative_to(root),
+                workbook_name, title, report, f"../../{paths[visual.language]}#{anchor}", rows,
+            )
+            details_link = _link(details_path, root, tr("Details by inventory"))
         charts = []
-        for stem, label in CHARTS.items():
+        for chart, label in CHARTS.items():
+            stem = chart
             label = visual.text(label)
             if stem == "document_types" and paths[visual.language] != "report.html":
                 stem = f"{stem}.{visual.language}"
             image = next((figures / (stem + suffix) for suffix in (".png", ".svg")
                           if (figures / (stem + suffix)).is_file()), None)
             if image:
+                caption = _escape(label)
+                if chart == "document_types" and details_link:
+                    caption += f"<br>{details_link}"
+                    details_link = ""
                 charts.append(f'<figure><img loading="lazy" src="{_url(image, root)}" alt="{_escape(label)}">'
-                              f'<figcaption>{_escape(label)}</figcaption></figure>')
+                              f'<figcaption>{caption}</figcaption></figure>')
+        if details_link:
+            types += f"<p>{details_link}</p>"
         chart_html = "".join(charts) or tr('<p class="muted">Static charts were not generated. Tables and interactive reports are available below.</p>')
         interactive = "".join(f"<li>{_link(figures / name, root, visual.text(label))}</li>"
                               for name, label in INTERACTIVE.items() if (figures / name).is_file())
