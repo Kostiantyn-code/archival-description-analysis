@@ -2,6 +2,7 @@
 
 import json
 from functools import lru_cache
+from pathlib import Path
 
 from inventory_vocabulary import inventory_profile, profile_concepts
 from language_packs import REGISTRY, cached_registry
@@ -15,6 +16,25 @@ EVIDENCE_FIELDS = [
     "matched_dictionary_terms", "udc_codes", "udc_relation", "legacy_evidence",
     "category_udc_anchors", "inventory_attestations",
 ]
+
+UDC_REFERENCE = Path(__file__).resolve().parent / "config" / "udc_reference.json"
+
+
+@lru_cache(maxsize=1)
+def udc_reference():
+    return json.loads(UDC_REFERENCE.read_text(encoding="utf-8"))
+
+
+def category_anchor_labels(category, language):
+    descriptions = udc_reference()["class_descriptions"]
+    return [
+        (code, descriptions.get(code, ("Опис у UDC Summary", "Description in UDC Summary"))[0 if language == "uk" else 1])
+        for code in category_anchors().get(category, ())
+    ]
+
+
+def udc_class_url(code, language):
+    return f"https://udcsummary.info/php/index.php?lang={'uk' if language == 'uk' else 'en'}&tag={code[0]}"
 
 
 @lru_cache(maxsize=1)
@@ -76,6 +96,12 @@ def evidence_rows(records, concepts):
 
 def write_udc_tables(directory, records, registry):
     alignment = list(registry.alignment_rows())
+    for row in alignment:
+        row["scope_note_uk"] = (
+            "Лише контекст. Випадкової згадки недостатньо для визначення предметної рубрики."
+            if row["scope_note"] == "Context only; an incidental mention does not establish a subject category."
+            else udc_reference()["scope_notes_uk"].get(row["concept_id"], "")
+        )
     fields = [*alignment[0], "inventory_dictionary_version", "manual_entries", "scope_reference_url", "match_mode"]
     profile = inventory_profile()
     local_concepts = profile_concepts(profile)
@@ -86,6 +112,7 @@ def write_udc_tables(directory, records, registry):
             "concept_id": cid, "category": concept["category"], "role": concept["kind"],
             "udc_codes": " | ".join(concept["udc_codes"]), "udc_relation": concept["udc_relation"],
             "scope_note": f"ДАМО, ф. 230, оп. 1–4; {source}",
+            "scope_note_uk": f"Пошукові форми з описів 1–4 фонду 230 ДАМО ({source}).",
             "terms_uk": " | ".join(concept["terms"]),
             "inventory_dictionary_version": profile["sources"][source],
             "manual_entries": " | ".join(group.get("manual_entries", ())),

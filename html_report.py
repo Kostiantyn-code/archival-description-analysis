@@ -10,8 +10,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from models import Issue, Record
-from localization import REPORT_LANGUAGES, Report, Visualization
+from localization import REPORT_CREDITS, REPORT_LANGUAGES, Report, Visualization
 from language_packs import LanguageRegistry
+from udc_report import category_anchor_labels, udc_class_url, udc_reference
 
 
 CHARTS = {
@@ -19,7 +20,6 @@ CHARTS = {
     "cases_by_year": "Справи за роками й описами",
     "thematic_categories": "Тематичні категорії",
     "classification_coverage": "Покриття класифікацією",
-    "included_and_withdrawn": "Включені та вибулі записи",
     "document_types": "Згадки типів документів",
     "themes_by_decade": "Теми за десятиліттями",
 }
@@ -28,7 +28,7 @@ INTERACTIVE = {
     "terminology_evolution.html": "Еволюція термінології",
     "geography_south.html": "Географія: Південь України",
     "geography_europe.html": "Географія: Європа",
-    "geography_russia.html": "Географія: європейська частина РФ",
+    "geography_all.html": "Усі точки",
 }
 
 
@@ -44,12 +44,12 @@ def _link(path: Path, root: Path, label: str | None = None, report: Report = Rep
     return f'<a href="{_url(path, root)}">{_escape(label or path.name)}</a>'
 
 
-def _table(headers, rows, tr=Report().text) -> str:
+def _table(headers, rows, tr=Report().text, *, cell_html=_escape) -> str:
     rows = list(rows)
     if not rows:
         return tr('<p class="muted">No data for this scope.</p>')
     head = "".join(f'<th scope="col">{_escape(value)}</th>' for value in headers)
-    body = "".join("<tr>" + "".join(f"<td>{_escape(value)}</td>" for value in row)
+    body = "".join("<tr>" + "".join(f"<td>{cell_html(value)}</td>" for value in row)
                    + "</tr>" for row in rows)
     return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
@@ -69,15 +69,25 @@ def _csv_preview(path: Path, limit: int):
 
 
 def _csv_table(path: Path, root: Path, columns, limit: int = 50, *,
-               report: Report, preview) -> str:
+               report: Report, preview, with_category_udc: bool = False) -> str:
     tr = report.text
     result = preview(path, limit)
     if result is None:
         return tr('<p class="muted">The table was not generated.</p>')
     raw_rows, count = result
-    rows = [[report.csv_value(row, key) for key, _ in columns] for row in raw_rows]
+    headers = [label for _, label in columns]
+    rows = [[_escape(report.csv_value(row, key)) for key, _ in columns] for row in raw_rows]
+    if with_category_udc:
+        headers.append(tr('Broader UDC class'))
+        for cells, row in zip(rows, raw_rows):
+            links = [
+                f'<a href="{_escape(udc_class_url(code, report.visual.language))}" '
+                f'title="{_escape(label)}" aria-label="{_escape(code + " — " + label)}">{_escape(code)}</a>'
+                for code, label in category_anchor_labels(row.get("category_id"), report.visual.language)
+            ]
+            cells.append(" · ".join(links) or _escape(tr('No UDC class assigned')))
     note = tr('Showing {0} of {1} rows. ', len(rows), count) if count > limit else ""
-    return (_table([label for _, label in columns], rows, tr=tr)
+    return (_table(headers, rows, tr=tr, cell_html=str)
             + f'<p class="muted">{note}{_link(path, root, tr('Full CSV table'))}</p>')
 
 
@@ -177,14 +187,17 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
             ("category", tr('Category')), ("concept_id", tr('Concept ID')),
             ("label_" + visual.language if visual.language in {"uk", "hr", "it"} else "label_en", tr('Concept')),
             ("role", tr('Concept role')), ("udc_codes", tr('Broader UDC class')),
-            ("scope_note", tr('Scope note')),
+            ("scope_note_uk" if visual.language == "uk" else "scope_note", tr('Scope note')),
         ], limit=len(registry.reference["concepts"]))
+        edition = udc_reference()
         udc_section = tr('''<section id="udc"><h2>Тематика та УДК</h2>
 <p>Індекси УДК відображають авторське зіставлення з ширшими тематичними класами. Таблиця підстав містить словникові збіги й правила, за якими визначено тематику.</p>
 <p>Еталонний словник {0} · Дата звірення з джерелами УДК {1} · <a href="{2}">UDC Summary</a></p>
+<p>Видання таблиць УДК — <a href="{5}">{6}</a>.</p>
 {3}<p>{4}</p></section>''',
             _escape(registry.reference["version"]), _escape(provenance.get("checked_on")),
-            _escape(source), alignment, _link(evidence_path, root, tr('Thematic evidence for each file (CSV)')))
+            _escape(source), alignment, _link(evidence_path, root, tr('Thematic evidence for each file (CSV)')),
+            _escape(edition["edition_source"]), _escape(edition["edition"]))
     sections, navigation = [], []
     ordered = sorted(prepared, key=lambda key: (key != "combined", key))
     for number, scope in enumerate(ordered):
@@ -231,7 +244,7 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
             ("category_label", tr('Category')), ("cases", tr('Files')),
             ("percent_of_analyzed_titles", tr('% of all files in this scope')),
             ("eligible_titles", tr('Titles eligible for thematic classification')),
-            ("percent_of_eligible_titles", tr('% of eligible titles'))])
+            ("percent_of_eligible_titles", tr('% of eligible titles'))], with_category_udc=True)
         blocks = stats["blocks"]
         block_table = table([tr('Thematic block'), tr('Files'), tr('% of all files in this scope')],
                              [(visual.label("macroblocks", key, label), blocks[key], percent(blocks[key]))
@@ -269,9 +282,10 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
 Річні ряди враховують діапазон дат; деталі збережено в таблицях хронології.</p>
 <h3>Типи документів</h3>{11}
 <p>Показано згадки в заголовках, а не перевірений склад документів усередині справ.</p>
-<h3>Графіки</h3>{12}<h3>Інтерактивні звіти</h3>{13}
+<p>{15}</p><h3>Графіки</h3>{12}<h3>Інтерактивні звіти</h3>{13}
 <details><summary>Усі таблиці цього зрізу</summary>{14}</details>
-<p><a href="#top">До початку</a></p></section>''', anchor, _escape(title), _escape('; '.join(refs)), cards, descriptions, quality, report_files, coverage, categories, block_table, chronology, types, chart_html, interactive, table_files))
+<p><a href="#top">До початку</a></p></section>''', anchor, _escape(title), _escape('; '.join(refs)), cards, descriptions, quality, report_files, coverage, categories, block_table, chronology, types, chart_html, interactive, table_files,
+            _escape(tr('Included in analysis: {0} · Withdrawn: {1}', total, stats["withdrawn"]))))
     exports = files((root / "thematic_exports").rglob("*"), root)
     general = files([root / "run_manifest.json", *(root / "tables").glob("*.csv")], root)
     if manifest_path is not None and not manifest_path.is_file():
@@ -301,12 +315,15 @@ figure{margin:20px 0;padding:12px;background:white;border:1px solid var(--line)}
 {11}
 {5}{9}<section id="downloads"><h2>Файли результатів</h2>{6}
 <h3>Тематичні вибірки</h3>{7}</section>
-<footer>Для передавання звіту збережіть усю папку результатів книги разом із підпапками.
+<footer><h2>Авторство і джерела</h2>{12}
+<p>Для передавання звіту збережіть усю папку результатів книги разом із підпапками.
 Головний звіт, мережа тем, термінологія та географічні карти працюють офлайн.
-Сучасні кордони на картах не відтворюють адміністративний поділ досліджуваного періоду.</footer>
+Сучасні кордони на картах не відтворюють адміністративний поділ досліджуваного періоду.</p></footer>
 </main></body></html>''', _escape(workbook_name), _escape(workbook_name), _escape(script_version), _escape(dictionary_version), ' '.join(navigation), ''.join(sections), general, exports,
         '<a href="#udc">' + tr('Thematic categories and UDC') + '</a>' if udc_section else '', udc_section,
         _language_switch(paths, visual, tr),
         '<p class="muted">' + _escape(tr('Shared charts and supplementary reports are provided in the primary report language or in English where a translation is unavailable.')) + '</p>'
-        if len(paths) > 1 or visual.language not in {"uk", "en"} else '')
+        if len(paths) > 1 or visual.language not in {"uk", "en"} else '',
+        '<ul>' + ''.join(f'<li><a href="{_escape(url)}">{_escape(tr(label))}</a></li>'
+                         for label, url in REPORT_CREDITS) + '</ul>')
     return page

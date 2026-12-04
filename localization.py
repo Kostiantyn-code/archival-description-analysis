@@ -16,6 +16,22 @@ REPORT_LANGUAGES = {
     "it": "Italiano", "ru": "Русский",
 }
 
+REPORT_CREDITS = (
+    ("© 2026 Kostiantyn Kartuzov · Program (MIT License)",
+     "https://github.com/Kostiantyn-code/archival-description-analysis/blob/main/LICENSE"),
+    ("© UDC Consortium · UDC Summary (CC BY-NC 4.0)", "https://udcsummary.info/about.htm"),
+    ("Project vocabularies and archival sources for DAMO, fonds 230",
+     "https://github.com/Kostiantyn-code/archival-description-analysis/blob/main/docs/damo230_vocabulary_uk.md"),
+    ("Dictionary of the Ukrainian Language in 11 volumes (SUM-11)", "https://sum11.wdbk.org/"),
+    ("Encyclopedia of Modern Ukraine", "https://esu.com.ua/"),
+    ("UNESCO Thesaurus", "https://vocabularies.unesco.org/browser/thesaurus/en/"),
+    ("© OpenStreetMap contributors · Ukrainian map outlines (ODbL)",
+     "https://www.openstreetmap.org/copyright"),
+    ("Natural Earth · other map outlines (public domain)", "https://www.naturalearthdata.com/about/terms-of-use/"),
+    ("GeoNames · source for the optional settlement register (CC BY 4.0)", "https://www.geonames.org/"),
+    ("Leaflet · map display (BSD 2-Clause)", "https://leafletjs.com/"),
+)
+
 
 @lru_cache(maxsize=1)
 def english_catalog() -> dict:
@@ -218,6 +234,8 @@ class Report:
             return self.visual.label("categories", value, value)
         if key == "role":
             return self.text({"subject": "Subject", "context": "Context"}.get(value, value))
+        if key == "scope_note_uk":
+            return value or row.get("scope_note", "")
         if key.startswith("label_"):
             return value or row.get("label_en", "")
         return value

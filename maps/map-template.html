@@ -24,7 +24,7 @@ button[aria-pressed="true"]{background:#275c83;color:white}.summary{margin-left:
 <h1>Географічні згадки у заголовках архівних справ</h1>
 <p class="sub" id="scope">__SCOPE__ · початковий ракурс: __VIEW_NAME__. Розмір точки показує кількість згадок, кольорові сектори — внесок описів.</p>
 <div class="toolbar"><label for="period">Десятиліття</label><select id="period"></select>
-<button type="button" data-view="south">Південь України</button><button type="button" data-view="europe">Європа</button><button type="button" data-view="russia">Європейська частина РФ</button><button type="button" data-view="all">Усі точки</button>
+<button type="button" data-view="south">Південь України</button><button type="button" data-view="europe">Європа</button><button type="button" data-view="all">Усі точки</button>
 <span class="summary" id="summary" aria-live="polite"></span></div>
 <div id="map" role="application" aria-label="Карта географічних згадок із фільтром за десятиліттям"></div>
 <div class="legend" id="legend"></div>
@@ -43,7 +43,7 @@ L.geoJSON(base,{style:f=>{
 const ukraine=f.properties?.Ukraine;
 return {color:ukraine?'#879f9a':'#b5bfc2',weight:ukraine?1.1:.8,fillColor:ukraine?'#edf2e8':'#e7eee8',fillOpacity:1};
 }}).addTo(map);
-map.attributionControl.addAttribution('Україна: <a href="https://github.com/darmat1/ukraine-geo-data">OpenStreetMap contributors</a> (ODbL); інші контури: <a href="https://www.naturalearthdata.com/">Natural Earth</a>');
+map.attributionControl.addAttribution('Україна: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), <a href="https://github.com/darmat1/ukraine-geo-data">ukraine-geo-data</a> · інші контури: <a href="https://www.naturalearthdata.com/">Natural Earth</a>');
 const layer=L.layerGroup().addTo(map);
 function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function pin(counts){const total=counts.reduce((a,b)=>a+b,0),size=Math.round(23+Math.min(40,Math.sqrt(total)*1.35));let at=0;
