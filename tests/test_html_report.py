@@ -73,7 +73,7 @@ class HtmlReportTests(unittest.TestCase):
             parser = Links()
             parser.feed(page)
             self.assertFalse(parser.scripts)
-            self.assertFalse([target for target in parser.targets if not target.startswith("#")])
+            self.assertFalse([target for target in parser.targets if not target.startswith(("#", "https://"))])
 
     def test_links_escaping_and_table_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -86,7 +86,8 @@ class HtmlReportTests(unittest.TestCase):
                 writer = csv.DictWriter(stream, ["description", "cases_in_analysis"], delimiter=";")
                 writer.writeheader()
                 writer.writerows({"description": f"<опис {i}>", "cases_in_analysis": 1} for i in range(51))
-            for name in ("theme_links.html", "terminology_evolution.html", "thematic_categories.svg"):
+            for name in ("theme_links.html", "terminology_evolution.html", "thematic_categories.svg",
+                         "included_and_withdrawn.svg", "geography_russia.html", "geography_all.html"):
                 (root / "figures" / scope / name).write_text("fixture")
             (root / "reports" / scope / "analysis_report.md").write_text("fixture")
             (root / "run_manifest.json").write_text("{}")
@@ -98,18 +99,23 @@ class HtmlReportTests(unittest.TestCase):
             record.start_year = record.end_year = 1850
             record.pages = 2
             record.categories = ["a"]
-            page = write_html_report(root, '<script>alert(1)</script>.xlsx', {scope: [record]},
+            withdrawn = Record(6, "sheet", "2", "2", "Вибула", "", "", "", "withdrawn", None)
+            page = write_html_report(root, '<script>alert(1)</script>.xlsx', {scope: [record, withdrawn]},
                                      [Issue("WARNING", 5, "1", "дата", "", "тест", "sheet")],
                                      "test", "test", {}, visual=Visualization("uk")).read_text()
             self.assertIn("Показано 50 із 51 рядків", page)
             self.assertIn("&lt;опис 0&gt;", page)
             self.assertIn("&lt;архів&gt;", page)
             self.assertIn("1850–1850", page)
+            self.assertIn("Включено до аналізу: 1 · Вибулі записи: 1</p><h3>Графіки", page)
+            self.assertNotIn("included_and_withdrawn", page)
+            self.assertNotIn("geography_russia.html", page)
+            self.assertIn('geography_all.html">Усі точки</a>', page)
             parser = Links()
             parser.feed(page)
             self.assertFalse(parser.scripts)
             for target in parser.targets:
-                if not target.startswith("#"):
+                if not target.startswith(("#", "https://")):
                     self.assertTrue((root / unquote(target)).is_file(), target)
             self.assertTrue(any("%23" in target for target in parser.targets))
             self.assertTrue(any(target.endswith(".svg") for target in parser.targets))

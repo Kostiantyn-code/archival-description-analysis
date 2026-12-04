@@ -38,10 +38,10 @@ from update_program import update_command_available
 from theme_links import write_theme_links
 from html_report import html_report_paths, write_html_report
 from report_utils import write_csv
-from udc_report import category_anchors, write_udc_tables
+from udc_report import category_anchor_labels, category_anchors, udc_class_url, udc_reference, write_udc_tables
 from inventory_vocabulary import applies, extend_categories, inventory_profile, profile_concepts
 from localization import (
-    CATALOG as PRESENTATION_CATALOG, REPORT_CATALOG, Report, Visualization,
+    CATALOG as PRESENTATION_CATALOG, REPORT_CATALOG, REPORT_CREDITS, Report, Visualization,
 )
 from language_packs import (
     LanguageRegistry, REGISTRY as LANGUAGE_REGISTRY, cached_registry,
@@ -1946,14 +1946,24 @@ def write_analysis_report(
         "",
         tr('## Thematic categories'),
         "",
-        tr('| Category | Files | Share of files included in the analysis |'),
-        "|---|---:|---:|",
+        tr('UDC tables consulted — [{0}]({1}).', udc_reference()["edition"], udc_reference()["edition_source"]),
+        tr('The report links thematic categories to broader UDC classes.'),
+        "",
+        tr('| Category | Files | Share of files included in the analysis | UDC classes and their meanings |'),
+        "|---|---:|---:|---|",
         ]
     )
-    for category_id, count in category_counts.most_common():
+    ordered_categories = [key for key, _ in category_counts.most_common()]
+    ordered_categories.extend(key for key in category_by_id if key not in category_counts)
+    for category_id in ordered_categories:
+        count = category_counts[category_id]
+        anchors = "<br>".join(
+            f'[{code}]({udc_class_url(code, visual.language)} "{label}") — {label}'
+            for code, label in category_anchor_labels(category_id, visual.language)
+        )
         lines.append(
             f"| {visual.label("categories", category_id, category_by_id[category_id].label)} | "
-            f"{format_count(count)} | {percent(count, len(active))} |"
+            f"{format_count(count)} | {percent(count, len(active))} | {anchors or tr('No UDC class assigned')} |"
         )
 
     lines.extend(
@@ -2042,7 +2052,7 @@ def write_analysis_report(
             tr('- tables/geography_by_description.csv: place mentions by inventory, including zero values.'),
             tr('- tables/geography_by_decade.csv: mentions by decade and inventory.'),
             tr('- tables/geography_unmapped_candidates.csv: place names to review for possible dictionary inclusion.'),
-            tr('- figures/geography_south.html, geography_europe.html, geography_russia.html: separate interactive views of the same map.'),
+            tr('- figures/geography_south.html, geography_europe.html, geography_all.html: separate interactive views of the same map.'),
             tr('- tables/term_mentions.csv: titles, archival references and exact term forms.'),
             tr('- tables/terms_by_decade_and_description.csv: frequencies per 1,000 titles by decade and inventory.'),
             tr('- figures/terminology_evolution.html: interactive report on title vocabulary.'),
@@ -2071,6 +2081,8 @@ def write_analysis_report(
             tr('The thematic XLSX files are derived research selections, rather than new archival inventories. The input workbook remains the source. One file can appear in several selections because classification permits multiple labels.'),
         ]
     )
+    lines.extend(["", tr('## Authorship and sources'), ""])
+    lines.extend(f"- [{tr(label)}]({url})" for label, url in REPORT_CREDITS)
     (REPORTS_DIR / "analysis_report.md").write_text(
         "\n".join(lines), encoding="utf-8"
     )
@@ -2153,7 +2165,6 @@ def build_chart_breakdowns(records, active) -> dict[str, Any]:
     decades = {component: Counter() for component in components}
     categories = {component: Counter() for component in components}
     coverage = {component: Counter() for component in components}
-    statuses = {component: Counter() for component in components}
 
     for record in active:
         decade = get_decade(record)
@@ -2167,10 +2178,6 @@ def build_chart_breakdowns(records, active) -> dict[str, Any]:
         else:
             coverage[record.sheet_name]["unclassified"] += 1
 
-    for record in records:
-        if record.status in {"case", "withdrawn"}:
-            statuses[record.sheet_name][record.status] += 1
-
     return {
         "components": components,
         "colors": chart_sheet_colors(components),
@@ -2181,7 +2188,6 @@ def build_chart_breakdowns(records, active) -> dict[str, Any]:
         "decades": decades,
         "categories": categories,
         "coverage": coverage,
-        "statuses": statuses,
     }
 
 
@@ -2458,24 +2464,6 @@ def create_figures(plt, records, categories, table_data,
     ax.set_axisbelow(True)
     save_figure(plt, "classification_coverage")
 
-    status_keys = ["case", "withdrawn"]
-    status_labels = [visual.text(label) for label in ("Включено до аналізу", "Вибулі")]
-    status_values = {
-        component: [
-            breakdowns["statuses"][component][key] for key in status_keys
-        ]
-        for component in components
-    }
-    _, ax = plt.subplots(figsize=(8.4, 5.2))
-    draw_stacked_bars(
-        ax, status_labels, components, status_values, colors, component_labels, visual=visual
-    )
-    ax.set_title(visual.text('Case files included in the analysis and withdrawn records'))
-    ax.set_ylabel(visual.text('Number of records'))
-    ax.grid(axis="y", alpha=0.25)
-    ax.set_axisbelow(True)
-    save_figure(plt, "included_and_withdrawn")
-
     if decades and ordered:
         category_ids = [category_id for category_id, _ in ordered]
         matrix = [
@@ -2681,6 +2669,8 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
         },
         "udc_alignment": {
             "reference_version": registry.reference["version"],
+            "tables_edition": udc_reference()["edition"],
+            "tables_edition_source": udc_reference()["edition_source"],
             "provenance": registry.reference.get("provenance", {}),
             "vocabulary_table": "tables/vocabulary_alignment.csv",
             "evidence_table": "tables/thematic_evidence.csv",

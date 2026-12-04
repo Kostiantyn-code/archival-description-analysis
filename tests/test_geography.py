@@ -66,15 +66,17 @@ class GeographyTests(unittest.TestCase):
             self.assertIn(("Москва", "1890", "ЦДІАК", "1"),
                           {(r["place"], r["decade"], r["sheet_name"], r["titles"])
                            for r in decade_rows})
-            for name in ("south", "europe", "russia"):
+            for name in ("south", "europe", "all"):
                 content = (folder / f"geography_{name}.html").read_text()
                 self.assertIn("Миколаїв", content)
-                self.assertIn("European Russia", content)
+                self.assertIn("All locations", content)
+                self.assertNotIn('data-view="russia"', content)
                 self.assertNotIn("tile.openstreetmap.org", content)
                 self.assertNotIn("cdn.jsdelivr.net", content)
                 self.assertIn('src="_leaflet/leaflet.js"', content)
                 self.assertTrue((folder / "_leaflet/leaflet.js").is_file())
                 self.assertNotIn("__BASEMAP__", content)
+                self.assertIn(f'render();view("{name}");', content)
                 sites, _ = json.JSONDecoder().raw_decode(content.split("const places=", 1)[1])
                 self.assertEqual(len(sites), 3)
                 self.assertIn("View all case files mentioning this place", content)

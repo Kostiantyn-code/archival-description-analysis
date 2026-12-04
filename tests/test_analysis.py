@@ -298,7 +298,6 @@ class AnalysisTests(unittest.TestCase):
             breakdowns['labels']['ЦДІАК'],
             'ЦДІАК України, ф. 356: опис 1',
         )
-        self.assertEqual(breakdowns['statuses']['Опис 4']['withdrawn'], 1)
         self.assertEqual(breakdowns['coverage']['Опис 2']['context_only'], 1)
         self.assertEqual(breakdowns['categories']['ЦДІАК']['economy'], 1)
         self.assertEqual(
