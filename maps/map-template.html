@@ -22,9 +22,9 @@ button[aria-pressed="true"]{background:#275c83;color:white}.summary{margin-left:
 @media(max-width:650px){main{padding:14px 12px}h1{font-size:1.3rem}.summary{margin:0;width:100%}#map{height:67vh}.legend{gap:8px}}
 </style></head><body><main>
 <h1>Географічні згадки у заголовках архівних справ</h1>
-<p class="sub" id="scope">__SCOPE__ · початковий ракурс: __VIEW_NAME__. Розмір точки показує кількість згадок, кольорові сектори — внесок описів.</p>
+<p class="sub" id="scope">__SCOPE__ · Розмір точки показує кількість згадок, кольорові сектори — внесок описів.</p>
 <div class="toolbar"><label for="period">Десятиліття</label><select id="period"></select>
-<button type="button" data-view="south">Південь України</button><button type="button" data-view="europe">Європа</button><button type="button" data-view="all">Усі точки</button>
+__VIEW_BUTTONS__
 <span class="summary" id="summary" aria-live="polite"></span></div>
 <div id="map" role="application" aria-label="Карта географічних згадок із фільтром за десятиліттям"></div>
 <div class="legend" id="legend"></div>
@@ -57,9 +57,23 @@ function render(){layer.clearLayers();let total=0,cities=0;for(const place of pl
 const marker=L.marker([place.lat,place.lon],{icon:pin(entry.counts),title:`${place.name}: ${value} згадок`}).bindPopup(popup(place,entry),{maxWidth:330}).addTo(layer);
 if(value>=10)marker.bindTooltip(place.name,{direction:'top',offset:[0,-8],className:'place-label'})}
 counter.textContent=`${total.toLocaleString('uk-UA')} згадок · ${cities} населених пунктів`}
-function view(key){let area=key==='all'&&places.length?places.map(p=>[p.lat,p.lon]):bounds[key]||bounds.europe;
-map.fitBounds(area,{padding:[25,25]});document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))}
+const viewButtons = [...document.querySelectorAll('[data-view]')];
+function viewFromHash() {
+    const requested = location.hash.slice(1);
+    const key = Object.hasOwn(bounds, requested) ? requested : 'south';
+    const area = key === 'all' && places.length ? places.map(p => [p.lat, p.lon]) : bounds[key] || bounds.europe;
+    map.fitBounds(area, {padding: [25, 25]});
+    viewButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === key)));
+}
 selector.addEventListener('change',render);
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>view(b.dataset.view)));
-render();view(__INITIAL_VIEW__);
+for (const button of viewButtons) {
+    button.addEventListener('click', () => {
+        const hash = '#' + button.dataset.view;
+        if (location.hash === hash) viewFromHash();
+        else location.hash = hash;
+    });
+}
+window.addEventListener('hashchange', viewFromHash);
+render();
+viewFromHash();
 </script></body></html>

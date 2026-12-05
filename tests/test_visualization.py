@@ -143,7 +143,7 @@ class VisualizationTests(unittest.TestCase):
                 self.assertEqual(payload["meta"]["cat"]["education"], "Education </script> (Освіта)")
                 terminology = (folder / "figures" / scope / "terminology_evolution.html").read_text()
                 self.assertIn("Political (Політичний / политический)", terminology)
-                geography = (folder / "figures" / scope / "geography_south.html").read_text()
+                geography = (folder / "figures" / scope / "geography.html").read_text()
                 self.assertIn("Mykolaiv (Миколаїв)", geography)
 
     def test_same_tables_and_analysis_in_all_modes(self):
@@ -216,7 +216,7 @@ class VisualizationTests(unittest.TestCase):
                     if index == 2:
                         self.assertIn("Освіта", svg)
                         self.assertTrue(network_data[-1]["meta"]["bilingual"])
-                    self.assertIn("Mykolaiv", (folder / "geography_south.html").read_text())
+                    self.assertIn("Mykolaiv", (folder / "geography.html").read_text())
                 if shutil.which("node"):
                     for html in folder.glob("*.html"):
                         for n, script in enumerate(re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html.read_text(), re.S)):

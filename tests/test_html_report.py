@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from html_report import write_html_report
@@ -122,7 +122,7 @@ class HtmlReportTests(unittest.TestCase):
                 writer.writeheader()
                 writer.writerows({"description": f"<опис {i}>", "cases_in_analysis": 1} for i in range(51))
             for name in ("theme_links.html", "terminology_evolution.html", "thematic_categories.svg",
-                         "included_and_withdrawn.svg", "geography_russia.html", "geography_all.html"):
+                         "included_and_withdrawn.svg", "geography_russia.html", "geography.html"):
                 (root / "figures" / scope / name).write_text("fixture")
             (root / "reports" / scope / "analysis_report.md").write_text("fixture")
             (root / "run_manifest.json").write_text("{}")
@@ -145,13 +145,18 @@ class HtmlReportTests(unittest.TestCase):
             self.assertIn("Включено до аналізу: 1 · Вибулі записи: 1</p><h3>Графіки", page)
             self.assertNotIn("included_and_withdrawn", page)
             self.assertNotIn("geography_russia.html", page)
-            self.assertIn('geography_all.html">Усі точки</a>', page)
+            map_url = f"figures/{quote(scope, safe='')}/geography.html"
+            self.assertIn(
+                f'<li>Географія (<a href="{map_url}#south">Південь України</a>'
+                f' · <a href="{map_url}#europe">Європа</a>'
+                f' · <a href="{map_url}#all">Усі точки</a>)</li>', page,
+            )
             parser = Links()
             parser.feed(page)
             self.assertFalse(parser.scripts)
             for target in parser.targets:
                 if not target.startswith(("#", "https://")):
-                    self.assertTrue((root / unquote(target)).is_file(), target)
+                    self.assertTrue((root / unquote(target.split("#", 1)[0])).is_file(), target)
             self.assertTrue(any("%23" in target for target in parser.targets))
             self.assertTrue(any(target.endswith(".svg") for target in parser.targets))
 

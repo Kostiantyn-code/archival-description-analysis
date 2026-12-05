@@ -2052,7 +2052,7 @@ def write_analysis_report(
             tr('- tables/geography_by_description.csv: place mentions by inventory, including zero values.'),
             tr('- tables/geography_by_decade.csv: mentions by decade and inventory.'),
             tr('- tables/geography_unmapped_candidates.csv: place names to review for possible dictionary inclusion.'),
-            tr('- figures/geography_south.html, geography_europe.html, geography_all.html: separate interactive views of the same map.'),
+            tr('- figures/geography.html: interactive map with three views.'),
             tr('- tables/term_mentions.csv: titles, archival references and exact term forms.'),
             tr('- tables/terms_by_decade_and_description.csv: frequencies per 1,000 titles by decade and inventory.'),
             tr('- figures/terminology_evolution.html: interactive report on title vocabulary.'),
