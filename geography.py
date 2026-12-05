@@ -148,6 +148,7 @@ def unknown_candidates(
 
 
 MAP_TEMPLATE = Path(__file__).resolve().parent / "maps" / "map-template.html"
+MAP_FILENAME = "geography.html"
 LEAFLET = MAP_TEMPLATE.with_name("leaflet")
 VIEWS = {
     "south": ("Південь України", [[44.1, 28.2], [48.5, 37.5]]),
@@ -203,7 +204,7 @@ th,td{{text-align:left;padding:10px;vertical-align:top;border-bottom:1px solid #
 th{{background:#e8f0f7}}td{{overflow-wrap:anywhere}}td:nth-child(2){{width:50%}}
 tr:nth-child(even){{background:#f8fafc}}
 </style></head><body><main>
-<nav><a href="../geography_europe.html">{escape(caption('Back to the map'))}</a></nav>
+<nav><a href="../{MAP_FILENAME}#europe">{escape(caption('Back to the map'))}</a></nav>
 <h1>{heading}</h1>
 <p>{escape(visual.text(title))} · {escape(caption('Case files found: {0}', str(len(rows))))}</p>
 <p>{escape(caption('The list covers all decades in this scope, including undated case files.'))}</p>
@@ -231,7 +232,7 @@ def write_maps(
     basemap: dict | None = None,
     leaflet_dir: Path | None = None,
 ) -> None:
-    """Create offline maps and the full list of matches for each mapped place."""
+    """Create an offline map and the full list of matches for each mapped place."""
     visual = visual or Visualization()
     destination.mkdir(parents=True, exist_ok=True)
     sites: dict[str, dict[str, Any]] = {}
@@ -281,8 +282,9 @@ def write_maps(
     decades = sorted(
         {str(row["decade"]) for row in mentions if row["decade"] != "unknown"}, key=int
     )
-    common = {
+    replacements = {
         "__LEAFLET_DIR__": leaflet_url,
+        "__PAGE_TITLE__": html.escape(visual.text("Geographical mentions")),
         "__PLACES__": json_for_script(list(sites.values())),
         "__BASEMAP__": json_for_script(basemap),
         "__DECADES__": json_for_script(decades),
@@ -291,18 +293,12 @@ def write_maps(
         ),
         "__COLORS__": json_for_script([colors[s] for s in sheets]),
         "__BOUNDS__": json_for_script({key: val[1] for key, val in VIEWS.items()}),
+        "__VIEW_BUTTONS__": "".join(
+            f'<button type="button" data-view="{key}">{html.escape(visual.text(label))}</button>'
+            for key, (label, _) in VIEWS.items()
+        ),
         "__SCOPE__": html.escape(visual.text(title)),
     }
-    for view, (name, _) in VIEWS.items():
-        page = template
-        for placeholder, value in common.items():
-            page = page.replace(placeholder, value)
-        page = page.replace(
-            "__PAGE_TITLE__",
-            html.escape(
-                f"{visual.text('Geographical mentions')} · {visual.text(name)}"
-            ),
-        )
-        page = page.replace("__VIEW_NAME__", html.escape(visual.text(name)))
-        page = page.replace("__INITIAL_VIEW__", json_for_script(view))
-        (destination / f"geography_{view}.html").write_text(page, encoding="utf-8")
+    for placeholder, value in replacements.items():
+        template = template.replace(placeholder, value)
+    (destination / MAP_FILENAME).write_text(template, encoding="utf-8")

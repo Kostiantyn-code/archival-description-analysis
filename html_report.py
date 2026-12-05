@@ -12,6 +12,7 @@ from urllib.parse import quote
 from models import Issue, Record
 from localization import REPORT_CREDITS, REPORT_LANGUAGES, Report, Visualization
 from language_packs import LanguageRegistry
+from geography import MAP_FILENAME, VIEWS
 from udc_report import category_anchor_labels, udc_class_url, udc_reference
 
 
@@ -26,9 +27,6 @@ CHARTS = {
 INTERACTIVE = {
     "theme_links.html": "Зв’язки між темами справ",
     "terminology_evolution.html": "Еволюція термінології",
-    "geography_south.html": "Географія: Південь України",
-    "geography_europe.html": "Географія: Європа",
-    "geography_all.html": "Усі точки",
 }
 
 
@@ -334,6 +332,13 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         chart_html = "".join(charts) or tr('<p class="muted">Static charts were not generated. Tables and interactive reports are available below.</p>')
         interactive = "".join(f"<li>{_link(figures / name, root, visual.text(label))}</li>"
                               for name, label in INTERACTIVE.items() if (figures / name).is_file())
+        if (figures / MAP_FILENAME).is_file():
+            map_url = _url(figures / MAP_FILENAME, root)
+            views = " · ".join(
+                f'<a href="{map_url}#{key}">{_escape(visual.text(label))}</a>'
+                for key, (label, _) in VIEWS.items()
+            )
+            interactive += f'<li>{_escape(tr("Geography"))} ({views})</li>'
         interactive = f'<ul class="interactive">{interactive}</ul>' if interactive else tr('<p>No interactive reports.</p>')
         report_files = files(reports.glob("*"), root)
         table_files = files(tables.glob("*.csv"), root)
