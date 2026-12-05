@@ -2223,6 +2223,7 @@ def draw_stacked_bars(
     component_labels: dict[str, str],
     *,
     horizontal: bool = False,
+    show_values: bool = True,
     visual: Visualization | None = None,
 ) -> list[int]:
     visual = visual or Visualization()
@@ -2244,32 +2245,34 @@ def draw_stacked_bars(
             bars = ax.barh(labels, segment, left=offsets, **kwargs)
         else:
             bars = ax.bar(labels, segment, bottom=offsets, **kwargs)
-        ax.bar_label(
-            bars,
-            labels=_segment_labels(
-                segment, totals, chart_maximum, horizontal
-            ),
-            label_type="center",
-            fontsize=7,
-            color=_label_color(colors[component]),
-        )
+        if show_values:
+            ax.bar_label(
+                bars,
+                labels=_segment_labels(
+                    segment, totals, chart_maximum, horizontal
+                ),
+                label_type="center",
+                fontsize=7,
+                color=_label_color(colors[component]),
+            )
         offsets = [offset + value for offset, value in zip(offsets, segment)]
 
-    margin = max(chart_maximum * 0.012, 0.5)
-    for index, total in enumerate(totals):
-        if not total:
-            continue
-        total_label = f"{visual.text('Total:')} {total}"
-        if horizontal:
-            ax.text(
-                total + margin, index, total_label,
-                va="center", fontsize=8, fontweight="bold",
-            )
-        else:
-            ax.text(
-                index, total + margin, total_label,
-                ha="center", fontsize=8, fontweight="bold",
-            )
+    if show_values:
+        margin = max(chart_maximum * 0.012, 0.5)
+        for index, total in enumerate(totals):
+            if not total:
+                continue
+            total_label = f"{visual.text('Total:')} {total}"
+            if horizontal:
+                ax.text(
+                    total + margin, index, total_label,
+                    va="center", fontsize=8, fontweight="bold",
+                )
+            else:
+                ax.text(
+                    index, total + margin, total_label,
+                    ha="center", fontsize=8, fontweight="bold",
+                )
     ax.legend(
         title=visual.text('Inventory'),
         loc="lower center",
@@ -2283,6 +2286,8 @@ def draw_stacked_bars(
 
 
 def create_document_type_figure(plt, table_data, components, colors, visual, filename):
+    from matplotlib.ticker import MaxNLocator
+
     document_type_counts = table_data["document_type_counts"]
     document_type_ids = [key for key, _ in document_type_counts.most_common()][::-1]
     document_type_by_id = {item.id: item for item in DOCUMENT_TYPES}
@@ -2297,42 +2302,18 @@ def create_document_type_figure(plt, table_data, components, colors, visual, fil
                     for key in document_type_ids]
         for component in components
     }
-    _, (axis, details) = plt.subplots(
-        1, 2, sharey=True,
-        figsize=(18 if visual.bilingual else 16,
-                 max(7.0, len(document_type_ids) * 0.48 + 1.8) if visual.language == "uk" else
-                 max(7.0, sum(label.count("\n") + 1 for label in document_type_labels) * 0.4 + 1.8)),
-        gridspec_kw={"width_ratios": [3.8, 1.8]},
-    )
+    lines = sum(label.count("\n") + 1 for label in document_type_labels)
+    _, axis = plt.subplots(figsize=(12, max(4.5, lines * 0.5 + 1.8)))
     draw_stacked_bars(
         axis, document_type_labels, components,
         document_type_values, colors, component_labels,
-        horizontal=True, visual=visual,
+        horizontal=True, show_values=False, visual=visual,
     )
     axis.set_title(visual.text('Document types mentioned in case titles'))
     axis.set_xlabel(visual.text('Number of case titles'))
+    axis.xaxis.set_major_locator(MaxNLocator(integer=True))
     axis.grid(axis="x", alpha=0.25)
     axis.set_axisbelow(True)
-    axis.set_xlim(right=max(document_type_counts.values()) * 1.22)
-
-    details.axis("off")
-    details.set_xlim(0, len(components))
-    details.set_title(visual.text('By archival inventory'), fontsize=10)
-    for column, component in enumerate(components):
-        source = SOURCE_CONFIG.get(component, {})
-        header = (f"{source.get('archive', component)}\n"
-                  f"ф. {source.get('fond', '')}, оп. {source.get('inventory', '')}")
-        if visual.language != "uk":
-            header = fill(visual.reference(str(source.get('archive', component)),
-                                          str(source.get('fond', '')),
-                                          str(source.get('inventory', ''))), 28)
-        details.text(column + 0.5, len(document_type_ids) - 0.13,
-                     header, ha="center", va="bottom", fontsize=7,
-                     clip_on=False)
-        for row, document_type_id in enumerate(document_type_ids):
-            count = table_data["document_type_by_sheet"][component][document_type_id]
-            details.text(column + 0.5, row, str(count) if count else "—",
-                         ha="center", va="center", fontsize=8)
     save_figure(plt, filename)
 
 
