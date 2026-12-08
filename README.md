@@ -13,8 +13,11 @@
 Для контрольного виконання описів використовуйте програму 0.17.0 з локальним словником 1.2.0.
 Версії, перелік аркушів та контрольні суми можна звірити в `run_manifest.json` поруч зі звітом книги.
 
-1. Установіть Python 3.12 або новіший і покладіть книги XLSX у `input/`.
+1. Покладіть книги XLSX у `input/`. Для аналізу потрібен Python 3.12 або новіший.
 2. У Windows запустіть `run.bat`. У Linux або macOS скористайтеся [командами нижче](#linux-and-macos).
+   Якщо у Windows немає сумісного Python, натисніть `Y`, щоб установити Python 3.13
+   через WinGet для поточного користувача й продовжити запуск. За відсутності
+   WinGet або в разі помилки відкриється офіційна сторінка Python для ручного встановлення.
 3. Відкрийте `outputs/<запуск>/<книга>/report.html`. Поруч збережено CSV, графіки,
    тематичні вибірки й `run_manifest.json` з контрольними сумами.
 
@@ -43,8 +46,11 @@ GitHub Releases і зберігає їх локально. [Як оновлюю�
 Analyse archival file titles in XLSX finding aids. Results include thematic
 selections, UDC correspondence tables, chronologies and place-mention reports.
 
-1. Install Python 3.12 or newer and put the XLSX workbooks in `input/`.
+1. Put the XLSX workbooks in `input/`. The analysis requires Python 3.12 or newer.
 2. Run `run.bat` on Windows or use the [commands below](#linux-and-macos).
+   On Windows, if no compatible Python is available, press `Y` to install Python
+   3.13 for the current user with WinGet and continue. If WinGet is unavailable
+   or installation fails, the official Python download page opens for manual setup.
 3. Open `outputs/<run>/<workbook>/report.html`. CSV tables, charts, thematic
    selections and the checksum manifest are in the same folder.
 
