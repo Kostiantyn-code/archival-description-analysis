@@ -14,6 +14,7 @@ from localization import REPORT_CREDITS, REPORT_LANGUAGES, Report, Visualization
 from language_packs import LanguageRegistry
 from geography import MAP_FILENAME, VIEWS
 from udc_report import category_anchor_labels, udc_class_url, udc_reference
+import restrictions
 
 
 CHARTS = {
@@ -50,6 +51,46 @@ def _table(headers, rows, tr=Report().text, *, cell_html=_escape) -> str:
     body = "".join("<tr>" + "".join(f"<td>{cell_html(value)}</td>" for value in row)
                    + "</tr>" for row in rows)
     return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def _classification_methodology(root, report):
+    tr = report.text
+    language = report.visual.language
+    collection = restrictions.COLLECTION if language in restrictions.LANGUAGES else restrictions.COLLECTION_EN
+    rows = [
+        (
+            _escape(report.visual.label("categories", cid, cid)),
+            f'<a href="{source.descriptor_url}">{_escape(source.descriptor)}</a>',
+            _escape(source.documents),
+            _escape(source.examples(language)),
+        )
+        for cid, source in restrictions.SOURCES.items()
+    ]
+    examples_label = ("Приклади пошукових форм" if language in restrictions.LANGUAGES
+                      else "Приклади пошукових форм в англійському перекладі")
+    headers = ("Category", "Дескриптор Тезауруса ООН", "№ документа у збірнику", examples_label)
+    links = [
+        f'<a href="{restrictions.METHODOLOGY_URL}">{_escape(tr("Докладна методологія й перевірка"))}</a>',
+    ]
+    for name, label in (
+        ("vocabulary_alignment.csv", "Джерела і пошукові форми (CSV)"),
+        ("thematic_evidence.csv", "Thematic evidence for each file (CSV)"),
+    ):
+        path = root / "tables" / name
+        if path.is_file():
+            links.append(_link(path, root, tr(label)))
+    return (
+        f'<section id="methodology"><h2>{_escape(tr("Методологія тематичної класифікації"))}</h2>'
+        f'<p>{_escape(tr(restrictions.GENERAL_METHOD))}</p>'
+        f'<h3>{_escape(tr("Державний контроль, цензура й обмеження"))}</h3>'
+        f'<p>{_escape(tr("Версія правил {0}.", restrictions.VERSION))} {_escape(tr(restrictions.PROVENANCE))}</p>'
+        f'<p>{_escape(tr("Джерело історичних формулювань"))} · '
+        f'<a href="{restrictions.HISTORICAL_SOURCE}">{_escape(collection)}</a> (2013)</p>'
+        + _table([tr(header) for header in headers], rows, tr, cell_html=str)
+        + f'<p>{_escape(tr(restrictions.SCOPE))}</p><ul>'
+        + "".join(f"<li>{link}</li>" for link in links)
+        + "</ul></section>"
+    )
 
 
 def _csv_preview(path: Path, limit: int):
@@ -384,9 +425,9 @@ figure{margin:20px 0;padding:12px;background:white;border:1px solid var(--line)}
 <p class="muted">Програма {2} · словники {3}</p>
 <p class="note">Спільний зріз охоплює всі описи однієї книги. Підсумки окремих фондів є його складовими:
 їх не потрібно додавати до спільного підсумку. Аналіз стосується заголовків справ.</p>
-<nav aria-label="Розділи звіту">{4} {8}<a href="#downloads">Файли результатів</a></nav>
+<nav aria-label="Розділи звіту">{4} {8}<a href="#methodology">Методологія тематичної класифікації</a><a href="#downloads">Файли результатів</a></nav>
 {11}
-{5}{9}<section id="downloads"><h2>Файли результатів</h2>{6}
+{5}{13}{9}<section id="downloads"><h2>Файли результатів</h2>{6}
 <h3>Тематичні вибірки</h3>{7}</section>
 <footer><h2>Авторство і джерела</h2>{12}
 <p>Для передавання звіту збережіть усю папку результатів книги разом із підпапками.
@@ -398,5 +439,5 @@ figure{margin:20px 0;padding:12px;background:white;border:1px solid var(--line)}
         '<p class="muted">' + _escape(tr('Shared charts and supplementary reports are provided in the primary report language or in English where a translation is unavailable.')) + '</p>'
         if len(paths) > 1 or visual.language not in {"uk", "en"} else '',
         '<ul>' + ''.join(f'<li><a href="{_escape(url)}">{_escape(tr(label))}</a></li>'
-                         for label, url in REPORT_CREDITS) + '</ul>')
+                         for label, url in REPORT_CREDITS) + '</ul>', _classification_methodology(root, report))
     return page

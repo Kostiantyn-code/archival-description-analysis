@@ -35,6 +35,7 @@ from geography import (
 )
 from map_data import MapData, RELEASE_PAGE, newer_release_tag, prepare_map_data, read_basemap, read_release
 from update_program import update_command_available
+import restrictions
 from theme_links import write_theme_links
 from html_report import html_report_paths, write_html_report
 from report_utils import write_csv
@@ -337,7 +338,12 @@ def load_dictionaries(yaml_module, language="uk"):
         if not re.fullmatch(r'[^<>:"/\\|?*]+\.xlsx', filename, re.I) or filename.casefold() in exports:
             raise ValueError(f'{cid}: invalid or duplicate export filename')
         exports.add(filename.casefold())
-        rules = compiled[cid]
+        if "rule_profile" in item:
+            if item["rule_profile"] != restrictions.PROFILE or cid not in restrictions.SOURCES:
+                raise ValueError(f"{cid}: unknown thematic rule profile")
+            rules = {}
+        else:
+            rules = compiled[cid]
         categories.append(Category(
             id=cid, label=item['label'], macroblock=item['macroblock'],
             minimum_score=int(rules.get('minimum_score', index.get('classification', {}).get('minimum_score', 3))),
@@ -850,6 +856,9 @@ def classify_records(
     supported_languages = set(analysis_languages().languages)
     profile = inventory_profile()
     inventory_categories = extend_categories(categories, profile_concepts(profile))
+    restriction_categories = {
+        category.id: category for category in categories if category.id in restrictions.SOURCES
+    }
     concept_indexes = {}
     for processed, record in enumerate(active_records, start=1):
         record.subject_matches.clear()
@@ -922,6 +931,22 @@ def classify_records(
                 category_by_id[category_id].macroblock
                 for category_id in record.categories
             }
+            record.macroblocks = [block for block in macroblock_order if block in found_blocks]
+        restriction_matches = restrictions.title_matches(
+            record.title_raw, record.language, restriction_categories,
+        )
+        if restriction_matches:
+            found_blocks = set(record.macroblocks)
+            labels = dict(zip(record.categories, record.category_labels))
+            for cid, matches in restriction_matches.items():
+                category = restriction_categories[cid]
+                labels[cid] = category.label
+                found_blocks.add(category.macroblock)
+                record.scores[cid] = category.minimum_score
+                record.evidence[cid] = [match.evidence() for match in matches]
+                record.subject_matches[cid] = matches
+            record.categories = sorted(labels, key=lambda cid: (-record.scores[cid], labels[cid]))
+            record.category_labels = [labels[cid] for cid in record.categories]
             record.macroblocks = [block for block in macroblock_order if block in found_blocks]
         if record.detected_language not in {"undetermined", record.language}:
             record.review_flags.append("language_check: " + record.detected_language)
@@ -1502,10 +1527,13 @@ THEMATIC_COUNT_FIELDS = [
 def thematic_category_rows(active, categories):
     counts = Counter(category_id for record in active for category_id in record.categories)
     supported = analysis_languages().languages
-    eligible = sum(record.language in supported for record in active)
+    eligible_all = sum(record.language in supported for record in active)
+    eligible_restrictions = sum(record.language in restrictions.LANGUAGES for record in active)
     total = len(active)
-    return counts, [
-        {
+    rows = []
+    for category in categories:
+        eligible = eligible_restrictions if category.id in restrictions.SOURCES else eligible_all
+        rows.append({
             "category_id": category.id,
             "category_label": category.label,
             "macroblock": category.macroblock,
@@ -1515,9 +1543,8 @@ def thematic_category_rows(active, categories):
             "eligible_titles": eligible,
             "skipped_language_titles": total - eligible,
             "percent_of_eligible_titles": f"{counts[category.id] / eligible * 100:.2f}" if eligible else "",
-        }
-        for category in categories
-    ]
+        })
+    return counts, rows
 
 
 def create_service_tables(records: list[Record], categories: list[Category], *,
@@ -2074,14 +2101,30 @@ def write_analysis_report(
     lines.extend(
         [
             "",
-            tr('## Methodological note'),
+            "## " + tr("Методологія тематичної класифікації"),
             "",
             tr('This is automated classification using dictionary version {0}. Subject categories describe the subject of the file. Institution names, offices and social designations that only identify a participant or document creator receive separate context labels. Before using numerical results in research, review needs_review.csv and unclassified_cases.csv, then revise the dictionaries as appropriate. Classification coverage is not a measure of accuracy.', dictionary_version),
             "",
             tr('The thematic XLSX files are derived research selections, rather than new archival inventories. The input workbook remains the source. One file can appear in several selections because classification permits multiple labels.'),
         ]
     )
-    lines.extend(["", tr('## Authorship and sources'), ""])
+    visual = Visualization.from_config(ANALYSIS_CONFIG)
+    collection = restrictions.COLLECTION if visual.language in restrictions.LANGUAGES else restrictions.COLLECTION_EN
+    lines.extend([
+        "", "### " + tr("Державний контроль, цензура й обмеження"), "",
+        tr("Версія правил {0}.", restrictions.VERSION) + " " + tr(restrictions.PROVENANCE), "",
+        f"{tr('Джерело історичних формулювань')} · [{collection}]({restrictions.HISTORICAL_SOURCE}) (2013).",
+        "",
+    ])
+    for cid, source in restrictions.SOURCES.items():
+        label = visual.label("categories", cid, cid)
+        lines.append(f"- **{label}.** {source.examples(visual.language)}. "
+                     f"[{source.descriptor}]({source.descriptor_url}) · {tr('№ документа у збірнику')} {source.documents}.")
+    lines.extend([
+        "", tr(restrictions.SCOPE), "",
+        f"[{tr('Докладна методологія й перевірка')}]({restrictions.METHODOLOGY_URL})",
+        "", tr('## Authorship and sources'), "",
+    ])
     lines.extend(f"- [{tr(label)}]({url})" for label, url in REPORT_CREDITS)
     (REPORTS_DIR / "analysis_report.md").write_text(
         "\n".join(lines), encoding="utf-8"
@@ -2647,6 +2690,15 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
             "source": "dictionaries/damo230.yaml", "version": inventory_profile()["version"],
             "sources": inventory_profile()["sources"],
             "applied_sheets": sorted({r.sheet_name for r in records if r.status == "case" and applies(r, inventory_profile())}),
+        },
+        "state_restrictions": {
+            "version": restrictions.VERSION,
+            "languages": list(restrictions.LANGUAGES),
+            "historical_collection": restrictions.HISTORICAL_SOURCE,
+            "unbis_descriptors": {
+                cid: source.descriptor_url
+                for cid, source in restrictions.SOURCES.items()
+            },
         },
         "udc_alignment": {
             "reference_version": registry.reference["version"],

@@ -10,8 +10,12 @@
 Для українських заголовків ДАМО, ф. 230, оп. 1–4 діє додатковий словник.
 [Методика добору термінів, джерела, версії й перевірка за XLSX](docs/damo230_vocabulary_uk.md)
 
-Для контрольного виконання описів використовуйте програму 0.17.0 з локальним словником 1.2.0.
-Версії, перелік аркушів та контрольні суми можна звірити в `run_manifest.json` поруч зі звітом книги.
+Блок «Державний контроль, цензура й обмеження» аналізує українські та російські
+заголовки. Звіт пояснює, з яких джерел дібрано терміни для кожної рубрики.
+[Методологія блоку](docs/methodology.md#державний-контроль-цензура-й-обмеження)
+
+Для відтворення розрахунків звіряйте версії, перелік аркушів і контрольні суми
+в `run_manifest.json` поруч зі звітом книги.
 
 1. Покладіть книги XLSX у `input/`. Для аналізу потрібен Python 3.12 або новіший.
 2. У Windows запустіть `run.bat`. У Linux або macOS скористайтеся [командами нижче](#linux-and-macos).
@@ -45,6 +49,8 @@ GitHub Releases і зберігає їх локально. [Як оновлюю�
 
 Analyse archival file titles in XLSX finding aids. Results include thematic
 selections, UDC correspondence tables, chronologies and place-mention reports.
+The methodology section in the report documents the sources for the state
+control, censorship and restrictions block for Ukrainian and Russian titles.
 
 1. Put the XLSX workbooks in `input/`. The analysis requires Python 3.12 or newer.
 2. Run `run.bat` on Windows or use the [commands below](#linux-and-macos).
