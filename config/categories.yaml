@@ -9,6 +9,8 @@ macroblocks:
     label: Cultural life
   documentary:
     label: Documentation type
+  state_restrictions:
+    label: State control, censorship and restrictions
 categories:
 - id: politics
   label: Politics and political surveillance
@@ -57,4 +59,29 @@ categories:
 - id: religion
   label: Religion and confessional life
   macroblock: cultural
+  enabled: true
+- id: restriction_censorship
+  label: Censorship and restrictions on publication and performance
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_language
+  label: Language restrictions
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_surveillance
+  label: Political persecution and covert surveillance
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_coercion
+  label: Political detention, exile and forced expulsion
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_movement
+  label: Restrictions on movement and residence
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
   enabled: true

@@ -41,7 +41,7 @@ class UdcReportTests(unittest.TestCase):
             book["en"].append((None, "Personal files of teachers"))
             book["en"].append((3, "John Smith", 1850, 1))
             book["fr"].append((1, "Une école", 1850, 1))
-            book["ru"].append((1, "Дело об открытии училища", 1850, 1))
+            book["ru"].append((1, "Дело об открытии училища и негласном надзоре за учащимися", 1850, 1))
             book.save(input_dir / "source.xlsx")
             book.close()
             output_root = root / "outputs"
@@ -80,8 +80,22 @@ class UdcReportTests(unittest.TestCase):
             self.assertIn("Страхування та спільне покриття ризиків", markdown)
             self.assertIn("Клас УДК не визначено", markdown)
             self.assertIn("Авторство і джерела", markdown)
+            self.assertIn("## Методологія тематичної класифікації", markdown)
+            self.assertIn('href="#methodology"', page)
+            self.assertIn("Методологія тематичної класифікації", page)
+            self.assertIn("Thematic classification methodology", english)
+            self.assertIn("https://resource.history.org.ua/item/0009174", page)
             self.assertIn("tables/vocabulary_alignment.csv", manifest["outputs"])
             evidence = read_csv(report / manifest["udc_alignment"]["evidence_table"])
+            restriction = next(row for row in evidence if row["concept_id"] == "restriction_surveillance")
+            self.assertEqual(restriction["matched_dictionary_terms"], "негласном надзоре")
+            self.assertEqual(restriction["rule_id"], "restriction_surveillance:covert_surveillance")
+            self.assertEqual(restriction["evidence_origin"], "title")
+            self.assertEqual(restriction["udc_codes"], "")
+            alignment = read_csv(report / manifest["udc_alignment"]["vocabulary_table"])
+            source = next(row for row in alignment if row["concept_id"] == restriction["concept_id"])
+            self.assertTrue(source["conceptual_source_url"].endswith("/1004989"))
+            self.assertEqual(source["historical_documents"], "65–67, 77")
             self.assertTrue(any(
                 row["rule_id"] == "educational_institution_operation"
                 and row["udc_codes"] == "37" and row["row_number"] == "5"
@@ -120,6 +134,9 @@ class UdcReportTests(unittest.TestCase):
                 count = int(education["cases"])
                 self.assertEqual(education["percent_of_analyzed_titles"], f"{count / 5 * 100:.2f}")
                 self.assertEqual(education["percent_of_eligible_titles"], f"{count / 4 * 100:.2f}")
+                surveillance = next(row for row in read_csv(path) if row["category_id"] == "restriction_surveillance")
+                self.assertEqual(surveillance["eligible_titles"], "1")
+                self.assertEqual(surveillance["percent_of_eligible_titles"], "100.00")
 
     def test_cached_export_preserves_cell_attributes(self):
         from openpyxl.comments import Comment

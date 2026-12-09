@@ -7,6 +7,7 @@ from pathlib import Path
 from inventory_vocabulary import inventory_profile, profile_concepts
 from language_packs import REGISTRY, cached_registry
 from report_utils import write_csv
+import restrictions
 
 
 EVIDENCE_FIELDS = [
@@ -102,7 +103,9 @@ def write_udc_tables(directory, records, registry):
             if row["scope_note"] == "Context only; an incidental mention does not establish a subject category."
             else udc_reference()["scope_notes_uk"].get(row["concept_id"], "")
         )
-    fields = [*alignment[0], "inventory_dictionary_version", "manual_entries", "scope_reference_url", "match_mode"]
+    fields = [*alignment[0], "terms_ru", "inventory_dictionary_version", "manual_entries",
+              "scope_reference_url", "match_mode", "rule_profile_version",
+              "conceptual_source_url", "historical_source_url", "historical_documents"]
     profile = inventory_profile()
     local_concepts = profile_concepts(profile)
     for cid, concept in local_concepts.items():
@@ -119,7 +122,18 @@ def write_udc_tables(directory, records, registry):
             "scope_reference_url": group.get("scope_reference_url", ""),
             "match_mode": group.get("match_mode", "phrase"),
         })
-    write_csv(directory / "vocabulary_alignment.csv", fields, alignment)
     concepts = {concept["id"]: concept for concept in registry.reference["concepts"]}
     concepts.update(local_concepts)
+    for cid, source in restrictions.SOURCES.items():
+        concepts[cid] = {"kind": "subject", "udc_codes": [], "udc_relation": "not_assigned"}
+        alignment.append({
+            "concept_id": cid, "category": cid, "role": "subject", "udc_relation": "not_assigned",
+            "scope_note": "Author-composed historical title rules; the UN descriptor is a conceptual reference.",
+            "scope_note_uk": "Авторські правила для історичних заголовків. Дескриптор ООН є понятійним орієнтиром.",
+            "terms_uk": source.terms_uk, "terms_ru": source.terms_ru, "match_mode": "title_pattern",
+            "rule_profile_version": restrictions.VERSION,
+            "conceptual_source_url": source.descriptor_url,
+            "historical_source_url": restrictions.HISTORICAL_SOURCE, "historical_documents": source.documents,
+        })
+    write_csv(directory / "vocabulary_alignment.csv", fields, alignment)
     write_csv(directory / "thematic_evidence.csv", EVIDENCE_FIELDS, evidence_rows(records, concepts))

@@ -140,11 +140,14 @@ class AnalysisTests(unittest.TestCase):
     def test_dictionary_completeness(self):
         self.assertEqual({c.id for c in f.LANGUAGE_CATEGORIES['uk']},
                          {c.id for c in f.LANGUAGE_CATEGORIES['ru']})
-        self.assertEqual(len(f.LANGUAGE_CATEGORIES['ru']),12)
+        supplemental = set(f.restrictions.SOURCES)
+        self.assertEqual(len([c for c in f.LANGUAGE_CATEGORIES['ru'] if c.id not in supplemental]), 12)
+        self.assertTrue(supplemental <= {c.id for c in f.LANGUAGE_CATEGORIES['ru']})
         for language, categories in f.LANGUAGE_CATEGORIES.items():
             for c in categories:
                 self.assertGreaterEqual(c.minimum_score, 1)
-                self.assertTrue(c.strong_terms or c.strong_phrases or c.context_rules or c.concepts)
+                if c.id not in supplemental:
+                    self.assertTrue(c.strong_terms or c.strong_phrases or c.context_rules or c.concepts)
 
     def test_healthcare_is_configured_bilingually(self):
         healthcare_uk = next(c for c in f.LANGUAGE_CATEGORIES['uk'] if c.id == 'healthcare')

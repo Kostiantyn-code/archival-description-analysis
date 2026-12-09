@@ -148,7 +148,7 @@ class LanguageRegistry:
         if language not in self.languages:
             raise ValueError(f"No analysis dictionary for: {language}")
         pack = self.languages[language]
-        categories = {row["id"] for row in category_index["categories"]}
+        categories = {row["id"] for row in category_index["categories"] if "rule_profile" not in row}
         if pack["vocabulary"] == "weighted_rules":
             rules = pack.get("categories", {})
             if not isinstance(rules, dict) or set(rules) != categories:

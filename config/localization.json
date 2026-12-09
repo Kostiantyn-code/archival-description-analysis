@@ -5,6 +5,19 @@
     "Контекст": "Context",
     "Спільні графіки й додаткові звіти використовують основну мову звіту або англійську для підписів без перекладу.": "Shared charts and supplementary reports are provided in the primary report language or in English where a translation is unavailable.",
     "Тематика та УДК": "Thematic categories and UDC",
+    "Методологія тематичної класифікації": "Thematic classification methodology",
+    "Державний контроль, цензура й обмеження": "State control, censorship and restrictions",
+    "Для заголовка справи програма застосовує правила словника мови аркуша. Предметні збіги визначають категорії. Випадкові згадки про особу чи установу можуть бути позначені як контекст. Одна справа може мати кілька категорій.": "The program applies the dictionary rules for the worksheet language to each file title. Subject matches determine categories. Incidental mentions of people or institutions may be recorded as context. A file may belong to several categories.",
+    "Для цього блоку дескриптори Тезауруса ООН слугують понятійними орієнтирами, а регести документів історичного збірника фіксують форми державного втручання. На цій основі укладено українські та російські пошукові правила для заголовків. Для цих правил індекси УДК не призначено.": "The block uses UN Thesaurus descriptors as conceptual references and the historical collection’s document summaries to identify forms of state intervention. These sources informed the Ukrainian and Russian title rules. These rules carry no UDC codes.",
+    "Збіг вказує на формулювання в заголовку. Мотив дії та зміст справи потребують перевірки за документами. Для показника покриття блоку серед доступних справ враховано лише аркуші з мовою uk або ru.": "A match indicates wording in the title. Check the original documents to establish the motive and contents of the file. Coverage among eligible titles for this block is calculated using uk and ru worksheets.",
+    "Версія правил {0}.": "Rule version {0}.",
+    "Джерело історичних формулювань": "Source for historical terminology",
+    "Дескриптор Тезауруса ООН": "UN Thesaurus descriptor",
+    "№ документа у збірнику": "Document no. in the collection",
+    "Приклади пошукових форм": "Examples of search terms",
+    "Приклади пошукових форм в англійському перекладі": "English glosses of search terms",
+    "Докладна методологія й перевірка": "Full methodology and validation",
+    "Джерела і пошукові форми (CSV)": "Sources and search forms (CSV)",
     "Індекси УДК відображають авторське зіставлення з ширшими тематичними класами. Таблиця підстав містить словникові збіги й правила, за якими визначено тематику.": "UDC classes show the author's alignment to broader subject classes. The evidence table records the dictionary matches and rules behind thematic decisions.",
     "Еталонний словник": "Reference vocabulary",
     "Дата звірення з джерелами УДК": "UDC sources consulted on",
@@ -466,7 +479,12 @@
     "urban_infrastructure": "Urban services and infrastructure",
     "education": "Education",
     "culture": "Culture, publishing and public life",
-    "religion": "Religion and confessional life"
+    "religion": "Religion and confessional life",
+    "restriction_censorship": "Censorship and restrictions on publication and performance",
+    "restriction_language": "Language restrictions",
+    "restriction_surveillance": "Political persecution and covert surveillance",
+    "restriction_coercion": "Political detention, exile and forced expulsion",
+    "restriction_movement": "Restrictions on movement and residence"
   },
   "category_short": {
     "politics": "Politics",
@@ -486,7 +504,8 @@
     "political": "Political and administrative life",
     "socioeconomic": "Socio-economic life",
     "cultural": "Cultural life",
-    "documentary": "Documentation type"
+    "documentary": "Documentation type",
+    "state_restrictions": "State control, censorship and restrictions"
   },
   "macroblock_short": {
     "political": "Politics and administration",
@@ -604,13 +623,19 @@
       "urban_infrastructure": "Міське господарство та інфраструктура",
       "education": "Освіта",
       "culture": "Культура, друк і громадське життя",
-      "religion": "Релігія і конфесійне життя"
+      "religion": "Релігія і конфесійне життя",
+      "restriction_censorship": "Цензура й обмеження друку та публічних виступів",
+      "restriction_language": "Мовні обмеження",
+      "restriction_surveillance": "Політичне переслідування й негласний нагляд",
+      "restriction_coercion": "Політичні арешти, заслання та примусова висилка",
+      "restriction_movement": "Обмеження пересування та проживання"
     },
     "macroblocks": {
       "political": "Політичне й адміністративне життя",
       "socioeconomic": "Соціально-економічне життя",
       "cultural": "Культурне життя",
-      "documentary": "Тип документації"
+      "documentary": "Тип документації",
+      "state_restrictions": "Державний контроль, цензура й обмеження"
     },
     "document_types": {
       "correspondence": "Листування та листи",
