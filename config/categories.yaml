@@ -11,6 +11,8 @@ macroblocks:
     label: Documentation type
   state_restrictions:
     label: State control, censorship and restrictions
+  maritime:
+    label: Maritime affairs, ports and shipbuilding
 categories:
 - id: politics
   label: Politics and political surveillance
@@ -71,12 +73,12 @@ categories:
   rule_profile: state_restrictions
   enabled: true
 - id: restriction_surveillance
-  label: Political persecution and covert surveillance
+  label: Covert surveillance
   macroblock: state_restrictions
   rule_profile: state_restrictions
   enabled: true
 - id: restriction_coercion
-  label: Political detention, exile and forced expulsion
+  label: Coercion involving political status
   macroblock: state_restrictions
   rule_profile: state_restrictions
   enabled: true
@@ -84,4 +86,54 @@ categories:
   label: Restrictions on movement and residence
   macroblock: state_restrictions
   rule_profile: state_restrictions
+  enabled: true
+- id: restriction_overt
+  label: Overt police surveillance
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_persecution
+  label: Political persecution and surveillance
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_loyalty
+  label: Political reliability checks
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_administrative
+  label: Administrative expulsion
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_penal
+  label: Penal exile
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_exile
+  label: Exile and expulsion without a specified basis
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: restriction_public
+  label: Regulation of public life
+  macroblock: state_restrictions
+  rule_profile: state_restrictions
+  enabled: true
+- id: maritime_shipping
+  label: Shipping and vessel traffic
+  macroblock: maritime
+  rule_profile: maritime
+  enabled: true
+- id: maritime_ports
+  label: Port operations and infrastructure
+  macroblock: maritime
+  rule_profile: maritime
+  enabled: true
+- id: maritime_shipbuilding
+  label: Shipbuilding and ship repair
+  macroblock: maritime
+  rule_profile: maritime
   enabled: true

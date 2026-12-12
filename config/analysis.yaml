@@ -6,6 +6,8 @@ chronology:
   minimum_year: 1500
   maximum_year: 2099
   maximum_span_years: 100
+  # Inclusive first years of successive periods. Adjust to the corpus.
+  period_starts: [1825, 1855, 1861, 1876, 1881, 1894, 1905, 1914, 1917]
 exports:
   enabled: true
   source_columns: 5

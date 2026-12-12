@@ -33,3 +33,22 @@ class RestrictionTests(unittest.TestCase):
         title = "Установление негласного надзора"
         self.assertFalse(title_matches(title, "en", SOURCES))
         self.assertFalse(title_matches(title, "ru", {"restriction_censorship"}))
+
+    def test_distinct_forms_of_state_control(self):
+        for title, expected in (
+            ("Про встановлення гласного нагляду за поселенцем", {"overt"}),
+            ("Про видачу свідоцтв щодо політичної благонадійності", {"loyalty"}),
+            ("Про заборону вистав і громадських розваг напередодні свят", {"public"}),
+            ("Про постановку забороненої драми", {"censorship"}),
+            ("Про засуджених до заслання до Сибіру за крадіжки", {"penal"}),
+            ("Про висилку до Сибіру міщанина за скоєну ним крадіжку", {"penal"}),
+            ("Про заслання до Сибіру матроса", {"exile"}),
+            ("Об административной высылке за границу", {"administrative"}),
+            ("О запрещении разным лицам пребывания в городе", {"movement"}),
+            ("О гласном полицейском надзоре и негласном надзоре", {"overt", "surveillance"}),
+            ("Про технічний нагляд і санітарний огляд", set()),
+        ):
+            with self.subTest(title=title):
+                language = "ru" if title.startswith("О") else "uk"
+                self.assertEqual(set(title_matches(title, language, SOURCES)),
+                                 {"restriction_" + key for key in expected})

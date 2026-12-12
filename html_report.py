@@ -15,6 +15,8 @@ from language_packs import LanguageRegistry
 from geography import MAP_FILENAME, VIEWS
 from udc_report import category_anchor_labels, udc_class_url, udc_reference
 import restrictions
+import thematic_reports
+import historical_topics
 
 
 CHARTS = {
@@ -60,8 +62,9 @@ def _classification_methodology(root, report):
     rows = [
         (
             _escape(report.visual.label("categories", cid, cid)),
-            f'<a href="{source.descriptor_url}">{_escape(source.descriptor)}</a>',
-            _escape(source.documents),
+            (f'<a href="{source.descriptor_url}">{_escape(source.descriptor)}</a>'
+             if source.descriptor else _escape(tr("Авторське правило"))),
+            _escape(source.documents or "—"),
             _escape(source.examples(language)),
         )
         for cid, source in restrictions.SOURCES.items()
@@ -79,6 +82,10 @@ def _classification_methodology(root, report):
         path = root / "tables" / name
         if path.is_file():
             links.append(_link(path, root, tr(label)))
+    marine_links = " · ".join(
+        f'<a href="{restrictions.UNBIS}/en/page/{code}">{_escape(name)}</a>'
+        for name, code in historical_topics.MARITIME_SOURCES.values()
+    )
     return (
         f'<section id="methodology"><h2>{_escape(tr("Методологія тематичної класифікації"))}</h2>'
         f'<p>{_escape(tr(restrictions.GENERAL_METHOD))}</p>'
@@ -89,7 +96,7 @@ def _classification_methodology(root, report):
         + _table([tr(header) for header in headers], rows, tr, cell_html=str)
         + f'<p>{_escape(tr(restrictions.SCOPE))}</p><ul>'
         + "".join(f"<li>{link}</li>" for link in links)
-        + "</ul></section>"
+        + f'</ul><p>{_escape(tr(thematic_reports.MARITIME_NOTE))}</p><p>{marine_links}</p></section>'
     )
 
 
@@ -234,6 +241,7 @@ def write_html_report(
                  for year in (record.start_year, record.end_year)
                  if year is not None]
         prepared[scope] = {
+            "comparisons": thematic_reports.read_tables(root / "tables" / scope, len(active)),
             "files": len(active),
             "inventories": len(sheets),
             "range": f"{min(years)}–{max(years)}" if years else "",
@@ -340,6 +348,16 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         block_table = table([tr('Thematic block'), tr('Files'), tr('% of all files in this scope')],
                              [(visual.label("macroblocks", key, label), blocks[key], percent(blocks[key]))
                               for key, label in macroblock_labels.items()])
+        for title_text, note, headers, rows, filename in thematic_reports.display_tables(stats["comparisons"], visual):
+            path = tables / filename
+            if not path.is_file():
+                continue
+            body = (f"<p>{_escape(note)}</p>" if note else "") + table(headers, rows)
+            body += "<p>" + _link(path, root, tr("Full CSV table")) + "</p>"
+            if filename == thematic_reports.PERIOD_FILE and not note:
+                block_table += f"<details><summary>{_escape(title_text)}</summary>{body}</details>"
+            else:
+                block_table += f"<h3>{_escape(title_text)}</h3>{body}"
         chronology = csv_table(tables / "cases_by_decade.csv", root, [("decade", tr('Decade')), ("cases", tr('Files'))])
         types = csv_table(tables / "document_type_counts.csv", root, [
             ("document_type_label", tr('Document type')), ("titles", tr('Titles with a mention')),

@@ -8,6 +8,7 @@ from inventory_vocabulary import inventory_profile, profile_concepts
 from language_packs import REGISTRY, cached_registry
 from report_utils import write_csv
 import restrictions
+import historical_topics
 
 
 EVIDENCE_FIELDS = [
@@ -128,12 +129,23 @@ def write_udc_tables(directory, records, registry):
         concepts[cid] = {"kind": "subject", "udc_codes": [], "udc_relation": "not_assigned"}
         alignment.append({
             "concept_id": cid, "category": cid, "role": "subject", "udc_relation": "not_assigned",
-            "scope_note": "Author-composed historical title rules; the UN descriptor is a conceptual reference.",
-            "scope_note_uk": "Авторські правила для історичних заголовків. Дескриптор ООН є понятійним орієнтиром.",
+            "scope_note": "Author-composed historical title rules. References are listed where applicable.",
+            "scope_note_uk": "Авторські правила для історичних заголовків. Джерела наведено за наявності.",
             "terms_uk": source.terms_uk, "terms_ru": source.terms_ru, "match_mode": "title_pattern",
             "rule_profile_version": restrictions.VERSION,
             "conceptual_source_url": source.descriptor_url,
-            "historical_source_url": restrictions.HISTORICAL_SOURCE, "historical_documents": source.documents,
+            "historical_source_url": restrictions.HISTORICAL_SOURCE if source.documents else "",
+            "historical_documents": source.documents,
+        })
+    for key, topic in historical_topics.TOPICS.items():
+        cid = "history_" + key
+        concepts[cid] = {"kind": "subject", "udc_codes": [], "udc_relation": "not_assigned"}
+        alignment.append({
+            "concept_id": cid, "category": topic.category, "role": "subject", "udc_relation": "not_assigned",
+            "scope_note": "Author-composed title rule for Ukrainian and Russian inventories.",
+            "scope_note_uk": "Авторське правило для українських та російських заголовків.",
+            "terms_uk": topic.uk, "terms_ru": topic.ru, "match_mode": "title_pattern",
+            "rule_profile_version": historical_topics.VERSION, "conceptual_source_url": topic.source,
         })
     write_csv(directory / "vocabulary_alignment.csv", fields, alignment)
     write_csv(directory / "thematic_evidence.csv", EVIDENCE_FIELDS, evidence_rows(records, concepts))
