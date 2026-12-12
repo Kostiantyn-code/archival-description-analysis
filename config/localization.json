@@ -465,7 +465,23 @@
     "Контекстні згадки:": "Context mentions:",
     "Помилки:": "Errors:",
     "Попередження:": "Warnings:",
-    "Графіки створено:": "Charts created:"
+    "Графіки створено:": "Charts created:",
+    "Внесок словників у класифікацію": "Dictionary contributions to classification",
+    "Зміна тематичної структури за історичними періодами": "Changes in thematic composition by historical period",
+    "Рубрики за періодами": "Categories by period",
+    "ДАМО · обидва словники": "DAMO · both dictionaries",
+    "Джерело": "Source",
+    "Збіги у справах": "Files supported",
+    "Лише це джерело": "Only this source",
+    "Спільно з іншими": "With other sources",
+    "З іншими підставами": "Supported by other sources",
+    "Додаткові предметні правила": "Additional subject rules",
+    "Морський блок": "Maritime block",
+    "Авторське правило": "Author-defined rule",
+    "Поза періодами через відсутні або некоректні дати — {0}.": "Missing or invalid dates excluded from periods — {0}.",
+    "Справу враховано один раз для кожного джерела предметної рубрики. Остання колонка показує кількість класифікованих справ з іншими підставами. Підсумок ДАМО об’єднує обидва локальні словники. Рядки можуть перетинатися.": "Each file counts once per source supporting a subject assignment. The last column counts classified files supported by any other source. The DAMO total combines both local dictionaries. Rows may overlap.",
+    "Справу віднесено до одного періоду за початковим роком або роком заголовка розділу. У клітинці подано кількість справ, частку серед усіх справ періоду та зміну у відсоткових пунктах відносно попереднього періоду. Прочерк означає брак даних для порівняння.": "A file is counted once by its starting year or section year. Cells show the file count, share of all files in the period and change in percentage points from the previous period. A dash indicates insufficient data.",
+    "Для морського блоку використано поняття Тезауруса ООН. Додаткові правила для господарства, освіти, соціальної сфери, пожежної охорони та втеч укладено за лексикою описів. Обидва набори правил застосовуються до українських і російських заголовків.": "Maritime rules draw on UN Thesaurus concepts. Additional rules for the economy, education, social affairs, fire services and escapes use inventory terminology. Both rule sets apply to Ukrainian and Russian titles."
   },
   "categories": {
     "politics": "Politics and political surveillance",
@@ -482,9 +498,19 @@
     "religion": "Religion and confessional life",
     "restriction_censorship": "Censorship and restrictions on publication and performance",
     "restriction_language": "Language restrictions",
-    "restriction_surveillance": "Political persecution and covert surveillance",
-    "restriction_coercion": "Political detention, exile and forced expulsion",
-    "restriction_movement": "Restrictions on movement and residence"
+    "restriction_surveillance": "Covert surveillance",
+    "restriction_coercion": "Coercion involving political status",
+    "restriction_movement": "Restrictions on movement and residence",
+    "restriction_overt": "Overt police surveillance",
+    "restriction_persecution": "Political persecution and surveillance",
+    "restriction_loyalty": "Political reliability checks",
+    "restriction_administrative": "Administrative expulsion",
+    "restriction_penal": "Penal exile",
+    "restriction_exile": "Exile and expulsion without a specified basis",
+    "restriction_public": "Regulation of public life",
+    "maritime_shipping": "Shipping and vessel traffic",
+    "maritime_ports": "Port operations and infrastructure",
+    "maritime_shipbuilding": "Shipbuilding and ship repair"
   },
   "category_short": {
     "politics": "Politics",
@@ -498,20 +524,38 @@
     "urban_infrastructure": "Infrastructure",
     "education": "Education",
     "culture": "Culture and publishing",
-    "religion": "Religion"
+    "religion": "Religion",
+    "restriction_censorship": "Censorship",
+    "restriction_language": "Language restrictions",
+    "restriction_surveillance": "Covert surveillance",
+    "restriction_overt": "Overt surveillance",
+    "restriction_persecution": "Political persecution",
+    "restriction_loyalty": "Reliability checks",
+    "restriction_coercion": "Political coercion",
+    "restriction_administrative": "Administrative exile",
+    "restriction_penal": "Penal exile",
+    "restriction_exile": "Other exile",
+    "restriction_public": "Public life",
+    "restriction_movement": "Movement restrictions",
+    "maritime_shipping": "Shipping",
+    "maritime_ports": "Ports",
+    "maritime_shipbuilding": "Shipbuilding"
   },
   "macroblocks": {
     "political": "Political and administrative life",
     "socioeconomic": "Socio-economic life",
     "cultural": "Cultural life",
     "documentary": "Documentation type",
-    "state_restrictions": "State control, censorship and restrictions"
+    "state_restrictions": "State control, censorship and restrictions",
+    "maritime": "Maritime affairs, ports and shipbuilding"
   },
   "macroblock_short": {
     "political": "Politics and administration",
     "socioeconomic": "Socio-economic life",
     "cultural": "Cultural life",
-    "documentary": "Documentation type"
+    "documentary": "Documentation type",
+    "state_restrictions": "State control",
+    "maritime": "Maritime affairs"
   },
   "document_types": {
     "correspondence": "Correspondence and letters",
@@ -626,16 +670,27 @@
       "religion": "Релігія і конфесійне життя",
       "restriction_censorship": "Цензура й обмеження друку та публічних виступів",
       "restriction_language": "Мовні обмеження",
-      "restriction_surveillance": "Політичне переслідування й негласний нагляд",
-      "restriction_coercion": "Політичні арешти, заслання та примусова висилка",
-      "restriction_movement": "Обмеження пересування та проживання"
+      "restriction_surveillance": "Негласний нагляд",
+      "restriction_coercion": "Примусові заходи за політичною ознакою",
+      "restriction_movement": "Обмеження пересування та проживання",
+      "restriction_overt": "Гласний поліцейський нагляд",
+      "restriction_persecution": "Політичне переслідування й нагляд",
+      "restriction_loyalty": "Перевірка політичної благонадійності",
+      "restriction_administrative": "Адміністративна висилка",
+      "restriction_penal": "Заслання як кримінальне покарання",
+      "restriction_exile": "Заслання та висилка без уточнення підстав",
+      "restriction_public": "Регламентація публічного життя",
+      "maritime_shipping": "Судноплавство та рух суден",
+      "maritime_ports": "Портове господарство",
+      "maritime_shipbuilding": "Суднобудування й ремонт суден"
     },
     "macroblocks": {
       "political": "Політичне й адміністративне життя",
       "socioeconomic": "Соціально-економічне життя",
       "cultural": "Культурне життя",
       "documentary": "Тип документації",
-      "state_restrictions": "Державний контроль, цензура й обмеження"
+      "state_restrictions": "Державний контроль, цензура й обмеження",
+      "maritime": "Морська справа, портове господарство та суднобудування"
     },
     "document_types": {
       "correspondence": "Листування та листи",
@@ -694,13 +749,30 @@
       "urban_infrastructure": "Інфраструктура",
       "education": "Освіта",
       "culture": "Культура і друк",
-      "religion": "Релігія"
+      "religion": "Релігія",
+      "restriction_censorship": "Цензура",
+      "restriction_language": "Мовні обмеження",
+      "restriction_surveillance": "Негласний нагляд",
+      "restriction_overt": "Гласний нагляд",
+      "restriction_persecution": "Переслідування",
+      "restriction_loyalty": "Благонадійність",
+      "restriction_coercion": "Політичний примус",
+      "restriction_administrative": "Адмінвисилка",
+      "restriction_penal": "Кримінальне заслання",
+      "restriction_exile": "Інші заслання",
+      "restriction_public": "Публічне життя",
+      "restriction_movement": "Обмеження руху",
+      "maritime_shipping": "Судноплавство",
+      "maritime_ports": "Порти",
+      "maritime_shipbuilding": "Суднобудування"
     },
     "macroblock_short": {
       "political": "Політика й управління",
       "socioeconomic": "Соціально-економічне",
       "cultural": "Культурне життя",
-      "documentary": "Тип документації"
+      "documentary": "Тип документації",
+      "state_restrictions": "Державний контроль",
+      "maritime": "Морська справа"
     }
   }
 }

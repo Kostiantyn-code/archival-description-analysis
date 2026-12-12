@@ -140,7 +140,7 @@ class AnalysisTests(unittest.TestCase):
     def test_dictionary_completeness(self):
         self.assertEqual({c.id for c in f.LANGUAGE_CATEGORIES['uk']},
                          {c.id for c in f.LANGUAGE_CATEGORIES['ru']})
-        supplemental = set(f.restrictions.SOURCES)
+        supplemental = set(f.restrictions.SOURCES) | set(f.historical_topics.MARITIME_SOURCES)
         self.assertEqual(len([c for c in f.LANGUAGE_CATEGORIES['ru'] if c.id not in supplemental]), 12)
         self.assertTrue(supplemental <= {c.id for c in f.LANGUAGE_CATEGORIES['ru']})
         for language, categories in f.LANGUAGE_CATEGORIES.items():

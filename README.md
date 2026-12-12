@@ -14,6 +14,12 @@
 заголовки. Звіт пояснює, з яких джерел дібрано терміни для кожної рубрики.
 [Методологія блоку](docs/methodology.md#державний-контроль-цензура-й-обмеження)
 
+Для кожного фонду й усієї книги звіт показує внесок словників і зміну часток
+тем за історичними періодами. Початкові роки періодів можна змінити через
+`chronology.period_starts` у `config/analysis.yaml`. Морський блок охоплює
+судноплавство, портове господарство та суднобудування.
+[Як читати таблиці](docs/methodology.md#внесок-словників-і-зміни-за-періодами)
+
 Для відтворення розрахунків звіряйте версії, перелік аркушів і контрольні суми
 в `run_manifest.json` поруч зі звітом книги.
 
@@ -51,6 +57,9 @@ Analyse archival file titles in XLSX finding aids. Results include thematic
 selections, UDC correspondence tables, chronologies and place-mention reports.
 The methodology section in the report documents the sources for the state
 control, censorship and restrictions block for Ukrainian and Russian titles.
+Results also include maritime activities, dictionary contributions and changes
+in topic shares by historical period for individual fonds and the workbook.
+Set period boundaries in `config/analysis.yaml` under `chronology.period_starts`.
 
 1. Put the XLSX workbooks in `input/`. The analysis requires Python 3.12 or newer.
 2. Run `run.bat` on Windows or use the [commands below](#linux-and-macos).

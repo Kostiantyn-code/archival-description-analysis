@@ -108,7 +108,8 @@ class LanguagePackTests(unittest.TestCase):
 
     def test_ukrainian_uses_reference_concepts(self):
         self.assertTrue(all(category.concepts for category in self.packs["uk"][0]
-                            if category.id not in f.restrictions.SOURCES))
+                            if category.id not in f.restrictions.SOURCES
+                            and category.id not in f.historical_topics.MARITIME_SOURCES))
         self.assertNotIn("education", self.result("Арешт учителя", "uk")[0])
         self.assertEqual(
             f.analysis_languages().metadata("uk")["alignment"], "reference_concepts"

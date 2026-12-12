@@ -36,6 +36,8 @@ from geography import (
 from map_data import MapData, RELEASE_PAGE, newer_release_tag, prepare_map_data, read_basemap, read_release
 from update_program import update_command_available
 import restrictions
+import historical_topics
+import thematic_reports
 from theme_links import write_theme_links
 from html_report import html_report_paths, write_html_report
 from report_utils import write_csv
@@ -67,7 +69,7 @@ from text_matching import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-SCRIPT_VERSION = "0.17.0"
+SCRIPT_VERSION = "0.18.0"
 CONFIG_DIR = BASE_DIR / "config"
 INPUT_DIR = BASE_DIR / "input"
 INPUT_FILE = INPUT_DIR / "input.xlsx"
@@ -177,6 +179,7 @@ def configure_analysis(yaml_module) -> None:
     OUTPUTS_DIR = output_path if output_path.is_absolute() else BASE_DIR / output_path
 
     chronology = config.get("chronology", {})
+    thematic_reports.period_starts(chronology)
     MIN_ALLOWED_YEAR = int(chronology.get("minimum_year", 1500))
     MAX_ALLOWED_YEAR = int(chronology.get("maximum_year", 2099))
     if MIN_ALLOWED_YEAR > MAX_ALLOWED_YEAR:
@@ -339,7 +342,9 @@ def load_dictionaries(yaml_module, language="uk"):
             raise ValueError(f'{cid}: invalid or duplicate export filename')
         exports.add(filename.casefold())
         if "rule_profile" in item:
-            if item["rule_profile"] != restrictions.PROFILE or cid not in restrictions.SOURCES:
+            profiles = {restrictions.PROFILE: restrictions.SOURCES,
+                        historical_topics.MARITIME: historical_topics.MARITIME_SOURCES}
+            if cid not in profiles.get(item["rule_profile"], {}):
                 raise ValueError(f"{cid}: unknown thematic rule profile")
             rules = {}
         else:
@@ -856,9 +861,7 @@ def classify_records(
     supported_languages = set(analysis_languages().languages)
     profile = inventory_profile()
     inventory_categories = extend_categories(categories, profile_concepts(profile))
-    restriction_categories = {
-        category.id: category for category in categories if category.id in restrictions.SOURCES
-    }
+    enabled_categories = {category.id: category for category in categories}
     concept_indexes = {}
     for processed, record in enumerate(active_records, start=1):
         record.subject_matches.clear()
@@ -932,19 +935,23 @@ def classify_records(
                 for category_id in record.categories
             }
             record.macroblocks = [block for block in macroblock_order if block in found_blocks]
-        restriction_matches = restrictions.title_matches(
-            record.title_raw, record.language, restriction_categories,
-        )
-        if restriction_matches:
+        extra_matches = restrictions.title_matches(record.title_raw, record.language, enabled_categories)
+        extra_matches.update(historical_topics.title_matches(record.title_raw, record.language, enabled_categories))
+        if extra_matches:
             found_blocks = set(record.macroblocks)
             labels = dict(zip(record.categories, record.category_labels))
-            for cid, matches in restriction_matches.items():
-                category = restriction_categories[cid]
+            for cid, matches in extra_matches.items():
+                category = enabled_categories[cid]
                 labels[cid] = category.label
                 found_blocks.add(category.macroblock)
-                record.scores[cid] = category.minimum_score
-                record.evidence[cid] = [match.evidence() for match in matches]
-                record.subject_matches[cid] = matches
+                if cid in record.inherited_categories:
+                    record.inherited_categories.remove(cid)
+                    record.evidence.pop(cid)
+                    record.subject_matches.pop(cid, None)
+                    record.scores.pop(cid)
+                record.scores.setdefault(cid, category.minimum_score)
+                record.evidence.setdefault(cid, []).extend(match.evidence() for match in matches)
+                record.subject_matches.setdefault(cid, []).extend(matches)
             record.categories = sorted(labels, key=lambda cid: (-record.scores[cid], labels[cid]))
             record.category_labels = [labels[cid] for cid in record.categories]
             record.macroblocks = [block for block in macroblock_order if block in found_blocks]
@@ -1532,7 +1539,8 @@ def thematic_category_rows(active, categories):
     total = len(active)
     rows = []
     for category in categories:
-        eligible = eligible_restrictions if category.id in restrictions.SOURCES else eligible_all
+        historical = category.id in restrictions.SOURCES or category.id in historical_topics.MARITIME_SOURCES
+        eligible = eligible_restrictions if historical else eligible_all
         rows.append({
             "category_id": category.id,
             "category_label": category.label,
@@ -1624,6 +1632,9 @@ def create_service_tables(records: list[Record], categories: list[Category], *,
     )
 
     category_counts, category_rows = thematic_category_rows(active, categories)
+    comparisons = thematic_reports.write_tables(
+        WORK_DIR, active, categories, ANALYSIS_CONFIG.get("chronology", {}), chronology_basis,
+    )
     category_by_id = {category.id: category for category in categories}
     write_csv(
         WORK_DIR / "category_counts.csv",
@@ -1795,6 +1806,7 @@ def create_service_tables(records: list[Record], categories: list[Category], *,
         "context_mentions": context_mentions,
         "category_counts": category_counts,
         "category_rows": category_rows,
+        "comparisons": comparisons,
         "context_counts": context_counts,
         "decade_counts": decade_counts,
         "year_components": year_components,
@@ -2010,6 +2022,7 @@ def write_analysis_report(
             f"{format_count(count)} | {percent(count, len(active))} |"
         )
 
+    lines.extend(thematic_reports.markdown(table_data["comparisons"], visual))
     document_type_counts = table_data["document_type_counts"]
     lines.extend([
         "",
@@ -2118,8 +2131,15 @@ def write_analysis_report(
     ])
     for cid, source in restrictions.SOURCES.items():
         label = visual.label("categories", cid, cid)
-        lines.append(f"- **{label}.** {source.examples(visual.language)}. "
-                     f"[{source.descriptor}]({source.descriptor_url}) · {tr('№ документа у збірнику')} {source.documents}.")
+        references = []
+        if source.descriptor:
+            references.append(f"[{source.descriptor}]({source.descriptor_url})")
+        if source.documents:
+            references.append(f"{tr('№ документа у збірнику')} {source.documents}")
+        if not references:
+            references.append(tr("Авторське правило"))
+        lines.append(f"- **{label}.** {source.examples(visual.language)}. " + " · ".join(references))
+    lines.extend(["", tr(thematic_reports.MARITIME_NOTE), "", thematic_reports.maritime_links()])
     lines.extend([
         "", tr(restrictions.SCOPE), "",
         f"[{tr('Докладна методологія й перевірка')}]({restrictions.METHODOLOGY_URL})",
@@ -2436,8 +2456,7 @@ def create_figures(plt, records, categories, table_data,
 
     ordered = category_counts.most_common()
     category_ids = [item[0] for item in ordered][::-1]
-    labels = [visual.label("categories", key, category_by_id[key].label) if visual.language == "uk" else
-              fill(visual.label("categories", key, category_by_id[key].label), 45)
+    labels = [fill(visual.label("categories", key, category_by_id[key].label), 45)
               for key in category_ids]
     category_values = {
         component: [
@@ -2447,7 +2466,6 @@ def create_figures(plt, records, categories, table_data,
         for component in components
     }
     _, ax = plt.subplots(figsize=(12 if visual.bilingual else 10,
-                                  6.5 if visual.language == "uk" else
                                   max(6.5, sum(label.count("\n") + 1 for label in labels) * 0.3)))
     draw_stacked_bars(
         ax, labels, components, category_values, colors, component_labels,
@@ -2691,13 +2709,16 @@ def analyze_workbook(openpyxl_module, yaml_module, plt, categories, ambiguities,
             "sources": inventory_profile()["sources"],
             "applied_sheets": sorted({r.sheet_name for r in records if r.status == "case" and applies(r, inventory_profile())}),
         },
+        "historical_period_starts": thematic_reports.period_starts(ANALYSIS_CONFIG.get("chronology", {})),
+        "historical_topics": {"version": historical_topics.VERSION, "languages": ["uk", "ru"],
+                              "sources": {key: topic.source for key, topic in historical_topics.TOPICS.items()}},
         "state_restrictions": {
             "version": restrictions.VERSION,
             "languages": list(restrictions.LANGUAGES),
             "historical_collection": restrictions.HISTORICAL_SOURCE,
             "unbis_descriptors": {
                 cid: source.descriptor_url
-                for cid, source in restrictions.SOURCES.items()
+                for cid, source in restrictions.SOURCES.items() if source.descriptor_url
             },
         },
         "udc_alignment": {

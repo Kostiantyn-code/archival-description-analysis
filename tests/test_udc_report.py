@@ -84,6 +84,18 @@ class UdcReportTests(unittest.TestCase):
             self.assertIn('href="#methodology"', page)
             self.assertIn("Методологія тематичної класифікації", page)
             self.assertIn("Thematic classification methodology", english)
+            for title in ("Внесок словників у класифікацію", "Зміна тематичної структури за історичними періодами"):
+                self.assertIn(title, page)
+                self.assertIn(title, markdown)
+                self.assertNotIn(title, english)
+            self.assertIn("Changes in thematic composition by historical period", english)
+            for filename in ("dictionary_contributions.csv", "themes_by_period.csv"):
+                relative = "tables/combined/" + filename
+                self.assertIn(relative, manifest["outputs"])
+                self.assertIn(relative, page)
+                self.assertIn(relative, english)
+            self.assertIn("historical_topics.py", manifest["sha256"])
+            self.assertIn("thematic_reports.py", manifest["sha256"])
             self.assertIn("https://resource.history.org.ua/item/0009174", page)
             self.assertIn("tables/vocabulary_alignment.csv", manifest["outputs"])
             evidence = read_csv(report / manifest["udc_alignment"]["evidence_table"])
@@ -94,8 +106,10 @@ class UdcReportTests(unittest.TestCase):
             self.assertEqual(restriction["udc_codes"], "")
             alignment = read_csv(report / manifest["udc_alignment"]["vocabulary_table"])
             source = next(row for row in alignment if row["concept_id"] == restriction["concept_id"])
-            self.assertTrue(source["conceptual_source_url"].endswith("/1004989"))
-            self.assertEqual(source["historical_documents"], "65–67, 77")
+            self.assertEqual(source["conceptual_source_url"], "")
+            persecution = next(row for row in alignment if row["concept_id"] == "restriction_persecution")
+            self.assertTrue(persecution["conceptual_source_url"].endswith("/1004989"))
+            self.assertEqual(persecution["historical_documents"], "65–67, 77")
             self.assertTrue(any(
                 row["rule_id"] == "educational_institution_operation"
                 and row["udc_codes"] == "37" and row["row_number"] == "5"
