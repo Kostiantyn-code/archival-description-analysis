@@ -1,10 +1,12 @@
+from pathlib import Path
+import tempfile
 import unittest
 
-from fond_analysis import chronology_basis
+from fond_analysis import chronology_basis, get_decade
 from historical_topics import TOPICS, title_matches
 from inventory_vocabulary import inventory_profile
 from models import Category, ConceptMatch, Record
-from thematic_reports import contributions, period_rows, period_starts
+from thematic_reports import contributions, period_rows, period_starts, topic_grids
 
 
 def entry(row, year, categories, blocks):
@@ -13,6 +15,28 @@ def entry(row, year, categories, blocks):
 
 
 class ThematicReportsTests(unittest.TestCase):
+    def test_overviews_use_one_ranking_and_count_other_topics_once_per_file(self):
+        categories = [Category(str(i), str(i), "block", 3) for i in range(14)]
+        top = [str(i) for i in range(11)]
+        records = [entry(1, 1861, top + ["11", "12"], ["block"]),
+                   entry(2, None, top, ["block"]),
+                   entry(3, None, ["11", "12"], ["block"]),
+                   entry(4, 1878, ["12"], ["block"]),
+                   entry(5, 1867, [], []), entry(6, 1851, top, ["block"])]
+        records[2].section_year = 1872
+        records[3].end_year = 1877
+        with tempfile.TemporaryDirectory() as tmp:
+            overview, inventories, decades = topic_grids(
+                Path(tmp), records, categories, {"S": "Inventory"}, [1850, 1860, 1870], get_decade)
+        self.assertEqual(list(overview), [("category", cid) for cid in top] + [("other", "other")])
+        self.assertEqual(inventories["S"]["other", "other"], 3)
+        self.assertEqual(inventories["S"]["category", "0"], 3)
+        self.assertEqual(decades[1850]["other", "other"], 0)
+        self.assertEqual(decades[1860]["other", "other"], 1)
+        self.assertEqual(decades[1870]["other", "other"], 1)
+        self.assertEqual(decades[1870]["category", "12"], 1)
+        self.assertEqual(decades[1870]["category", "0"], 0)
+
     def test_activities_and_institution_names(self):
         enabled = {topic.category for topic in TOPICS.values()}
         for title, expected in (

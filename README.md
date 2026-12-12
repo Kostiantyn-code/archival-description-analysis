@@ -20,6 +20,15 @@
 судноплавство, портове господарство та суднобудування.
 [Як читати таблиці](docs/methodology.md#внесок-словників-і-зміни-за-періодами)
 
+Обидва тематичні графіки показують 11 найчастіших категорій у поточному
+зрізі та рядок «Інші класифіковані теми». Для всіх десятиліть діє один
+перелік, визначений за всіма включеними справами зрізу. За однакової кількості
+справ перевагу має перша категорія в конфігурації. Справу з кількома рідкісними
+категоріями враховано в «Інших» один раз. Вона може також належати до провідних
+категорій. Справи без теми сюди не входять. Під графіками є посилання на повні
+таблиці за описами й десятиліттями (`topic_inventory.csv` та `topic_decades.csv`).
+Рядок `other` є підсумком, окремі категорії мають позначку `category`.
+
 Для відтворення розрахунків звіряйте версії, перелік аркушів і контрольні суми
 в `run_manifest.json` поруч зі звітом книги.
 
@@ -60,6 +69,12 @@ control, censorship and restrictions block for Ukrainian and Russian titles.
 Results also include maritime activities, dictionary contributions and changes
 in topic shares by historical period for individual fonds and the workbook.
 Set period boundaries in `config/analysis.yaml` under `chronology.period_starts`.
+
+Both charts show the 11 most frequent categories in the scope and a single
+row for other classified topics. Each file counts once in that row if it
+matches any remaining category. Files can also appear in the leading rows.
+The links below the charts open the full tables by inventory and decade.
+Only files with a known decade are included in the decade table.
 
 1. Put the XLSX workbooks in `input/`. The analysis requires Python 3.12 or newer.
 2. Run `run.bat` on Windows or use the [commands below](#linux-and-macos).

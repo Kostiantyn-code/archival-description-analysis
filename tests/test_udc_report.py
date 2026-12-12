@@ -89,6 +89,17 @@ class UdcReportTests(unittest.TestCase):
                 self.assertIn(title, markdown)
                 self.assertNotIn(title, english)
             self.assertIn("Changes in thematic composition by historical period", english)
+            for stem in ("topic_inventory", "topic_decades"):
+                detail = f"figures/combined/{stem}.html"
+                self.assertIn(detail, page)
+                self.assertIn(f"figures/combined/{stem}.en.html", english)
+                self.assertIn(detail, manifest["outputs"])
+                table = (report / detail).read_text(encoding="utf-8")
+                self.assertIn(f'../../tables/combined/{stem}.csv', table)
+                self.assertIn('href="../../report.html#', table)
+                self.assertIn("Освіта", table)
+                self.assertNotIn('class="other"', table)
+                self.assertIn('class="category"', table)
             for filename in ("dictionary_contributions.csv", "themes_by_period.csv"):
                 relative = "tables/combined/" + filename
                 self.assertIn(relative, manifest["outputs"])

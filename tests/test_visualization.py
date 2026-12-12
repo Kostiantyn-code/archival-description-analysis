@@ -192,6 +192,13 @@ class VisualizationTests(unittest.TestCase):
                     ("ru", "Переписка и письма", "Количество заголовков дел"),
                 ):
                     suffix = "" if code == visual.language else f".{code}"
+                    for stem in ("thematic_categories", "themes_by_decade"):
+                        overview = (folder / f"{stem}{suffix}.svg").read_text(encoding="utf-8")
+                        self.assertIn(Visualization(code).text("Number of case files"), overview)
+                        self.assertIn(Visualization(code).label("categories", "education", "education"), overview)
+                        self.assertNotIn(Visualization(code).text("Other classified topics"), overview)
+                        if stem == "thematic_categories":
+                            self.assertIn("<!-- " + Visualization(code).text("Total:") + " 1 -->", overview)
                     chart = (folder / f"document_types{suffix}.svg").read_text()
                     self.assertIn(form, chart)
                     self.assertIn(axis_caption, chart)

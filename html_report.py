@@ -169,6 +169,72 @@ def _language_switch(paths, visual, tr) -> str:
     return f'<nav class="languages" aria-label="{_escape(tr("Report language"))}">{"".join(links)}</nav>'
 
 
+TOPIC_TABLES = {
+    "thematic_categories": (thematic_reports.INVENTORY_GRID, "Categories by inventory"),
+    "themes_by_decade": (thematic_reports.DECADE_GRID, "Categories by decade"),
+}
+
+
+def _topic_details(path, csv_path, workbook, scope_title, report, back_url, title, rows):
+    tr = report.text
+    visual = report.visual
+    inventory = csv_path.name == thematic_reports.INVENTORY_GRID
+    columns, matrix = {}, {}
+    for row in rows:
+        column = row["column_id"]
+        label = row["column_label"]
+        columns[column] = visual.description(column, label) if inventory else label
+        key = row["level"], row["topic"], row["label"]
+        matrix.setdefault(key, {})[column] = int(row["cases"])
+    heading = "".join(f'<th scope="col">{_escape(label)}</th>' for label in
+                      (tr("Category"), tr("Total:").rstrip(":"), *columns.values()))
+    body = []
+    has_other = False
+    for (level, key, label), counts in matrix.items():
+        if level == "other":
+            has_other = True
+            name = tr(thematic_reports.OTHER_LABEL)
+        else:
+            name = visual.label("categories", key, label)
+        values = [counts[column] for column in columns]
+        cells = "".join(f"<td>{value}</td>" for value in values)
+        body.append(f'<tr class="{level}"><th scope="row">{_escape(name)}</th>'
+                    f'<td>{sum(values)}</td>{cells}</tr>')
+    note = tr("A file may belong to several categories.")
+    if has_other:
+        note += " " + tr("Other classified topics counts each file once across the categories listed below that row.")
+    if not inventory:
+        note += " " + tr("Only files with a valid start year or section year are included.")
+    csv_url = "../../" + quote(csv_path.as_posix(), safe="/")
+    title = _escape(title)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"""<!doctype html>
+<html lang="{visual.language}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>
+body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.5 system-ui,sans-serif}}
+main{{max-width:1360px;margin:auto;padding:clamp(12px,3vw,32px)}}a{{color:#245c87}}
+nav{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}}
+h1{{line-height:1.15;margin-bottom:.4em}}h1+p{{margin-top:0;color:#506880}}
+.grid{{overflow:auto;max-height:74vh;border:1px solid #d7e1ea}}
+table{{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}}
+th,td{{padding:9px 12px;border-bottom:1px solid #d7e1ea;text-align:right;background:white}}
+thead th{{position:sticky;top:0;z-index:2;background:#203f5a;color:white;vertical-align:bottom}}
+th:first-child{{position:sticky;left:0;text-align:left;min-width:clamp(145px,26vw,340px)}}
+thead th:first-child{{z-index:3}}tbody th{{font-weight:400}}tr.other ~ tr.category th{{padding-left:28px}}
+.other>*{{background:#dae9f5;color:#163f60;font-weight:700}}
+td:nth-child(2){{font-weight:700;border-right:1px solid #d7e1ea}}
+tbody tr:hover>*{{background:#fff2d6}}
+@media print{{.grid{{max-height:none;overflow:visible}}nav{{display:none}}th,td{{padding:3px;font-size:9px}}}}
+</style></head><body><main>
+<nav><a href="{_escape(back_url)}">← {_escape(tr("Back to the main report"))}</a>
+<a href="{_escape(csv_url)}">{_escape(tr("Full CSV table"))}</a></nav>
+<h1>{title}</h1><p>{_escape(workbook)} · {_escape(scope_title)}</p>
+<p>{_escape(note)}</p><div class="grid" tabindex="0">
+<table aria-label="{title}"><thead><tr>{heading}</tr></thead><tbody>{''.join(body)}</tbody></table>
+</div></main></body></html>""", encoding="utf-8")
+
+
 def _document_type_details(path, csv_path, workbook, scope_title, report, back_url, rows):
     tr = report.text
     inventories = {}
@@ -240,7 +306,14 @@ def write_html_report(
         years = [year for record in active if record.has_valid_dates(*year_bounds)
                  for year in (record.start_year, record.end_year)
                  if year is not None]
+        topic_tables = {}
+        for chart, (filename, _) in TOPIC_TABLES.items():
+            path = root / "tables" / scope / filename
+            if path.is_file():
+                with path.open(encoding="utf-8-sig", newline="") as stream:
+                    topic_tables[chart] = list(csv.DictReader(stream, delimiter=";"))
         prepared[scope] = {
+            "topic_tables": topic_tables,
             "comparisons": thematic_reports.read_tables(root / "tables" / scope, len(active)),
             "files": len(active),
             "inventories": len(sheets),
@@ -362,32 +435,43 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         types = csv_table(tables / "document_type_counts.csv", root, [
             ("document_type_label", tr('Document type')), ("titles", tr('Titles with a mention')),
             ("percent_of_analyzed_titles", tr('% of all files in this scope'))])
-        details_link = ""
+        suffix = "" if paths[visual.language] == "report.html" else f".{visual.language}"
+        detail_links = {}
+        for chart, rows in stats["topic_tables"].items():
+            if not rows:
+                continue
+            filename, caption = TOPIC_TABLES[chart]
+            details_path = figures / (Path(filename).stem + suffix + ".html")
+            _topic_details(details_path, (tables / filename).relative_to(root), workbook_name, title,
+                           report, f"../../{paths[visual.language]}#{anchor}-{chart}", tr(caption), rows)
+            detail_links[chart] = _link(details_path, root, tr(caption))
         if rows := document_details.get(scope):
-            suffix = "" if paths[visual.language] == "report.html" else f".{visual.language}"
             details_path = figures / f"document_types_by_description{suffix}.html"
             _document_type_details(
                 details_path, (tables / "document_types_by_description.csv").relative_to(root),
                 workbook_name, title, report, f"../../{paths[visual.language]}#{anchor}", rows,
             )
-            details_link = _link(details_path, root, tr("Details by inventory"))
+            detail_links["document_types"] = _link(details_path, root, tr("Details by inventory"))
         charts = []
         for chart, label in CHARTS.items():
             stem = chart
             label = visual.text(label)
-            if stem == "document_types" and paths[visual.language] != "report.html":
-                stem = f"{stem}.{visual.language}"
+            if chart in TOPIC_TABLES or chart == "document_types":
+                stem += suffix
             image = next((figures / (stem + suffix) for suffix in (".png", ".svg")
                           if (figures / (stem + suffix)).is_file()), None)
             if image:
                 caption = _escape(label)
-                if chart == "document_types" and details_link:
-                    caption += f"<br>{details_link}"
-                    details_link = ""
-                charts.append(f'<figure><img loading="lazy" src="{_url(image, root)}" alt="{_escape(label)}">'
+                if chart in detail_links:
+                    caption += f"<br>{detail_links.pop(chart)}"
+                charts.append(f'<figure id="{anchor}-{chart}"><img loading="lazy" src="{_url(image, root)}" alt="{_escape(label)}">'
                               f'<figcaption>{caption}</figcaption></figure>')
-        if details_link:
-            types += f"<p>{details_link}</p>"
+        for chart, link in detail_links.items():
+            fallback = f'<p id="{anchor}-{chart}">{link}</p>'
+            if chart == "document_types":
+                types += fallback
+            else:
+                block_table += fallback
         chart_html = "".join(charts) or tr('<p class="muted">Static charts were not generated. Tables and interactive reports are available below.</p>')
         interactive = "".join(f"<li>{_link(figures / name, root, visual.text(label))}</li>"
                               for name, label in INTERACTIVE.items() if (figures / name).is_file())
