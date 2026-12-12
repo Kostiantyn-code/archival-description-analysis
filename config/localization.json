@@ -481,7 +481,13 @@
     "Поза періодами через відсутні або некоректні дати — {0}.": "Missing or invalid dates excluded from periods — {0}.",
     "Справу враховано один раз для кожного джерела предметної рубрики. Остання колонка показує кількість класифікованих справ з іншими підставами. Підсумок ДАМО об’єднує обидва локальні словники. Рядки можуть перетинатися.": "Each file counts once per source supporting a subject assignment. The last column counts classified files supported by any other source. The DAMO total combines both local dictionaries. Rows may overlap.",
     "Справу віднесено до одного періоду за початковим роком або роком заголовка розділу. У клітинці подано кількість справ, частку серед усіх справ періоду та зміну у відсоткових пунктах відносно попереднього періоду. Прочерк означає брак даних для порівняння.": "A file is counted once by its starting year or section year. Cells show the file count, share of all files in the period and change in percentage points from the previous period. A dash indicates insufficient data.",
-    "Для морського блоку використано поняття Тезауруса ООН. Додаткові правила для господарства, освіти, соціальної сфери, пожежної охорони та втеч укладено за лексикою описів. Обидва набори правил застосовуються до українських і російських заголовків.": "Maritime rules draw on UN Thesaurus concepts. Additional rules for the economy, education, social affairs, fire services and escapes use inventory terminology. Both rule sets apply to Ukrainian and Russian titles."
+    "Для морського блоку використано поняття Тезауруса ООН. Додаткові правила для господарства, освіти, соціальної сфери, пожежної охорони та втеч укладено за лексикою описів. Обидва набори правил застосовуються до українських і російських заголовків.": "Maritime rules draw on UN Thesaurus concepts. Additional rules for the economy, education, social affairs, fire services and escapes use inventory terminology. Both rule sets apply to Ukrainian and Russian titles.",
+    "Детальна таблиця категорій за описами": "Categories by inventory",
+    "Детальна таблиця категорій за десятиліттями": "Categories by decade",
+    "Враховано лише справи з коректним початковим роком або роком розділу опису.": "Only files with a valid start year or section year are included.",
+    "Інші класифіковані теми": "Other classified topics",
+    "Одна справа може належати до кількох категорій.": "A file may belong to several categories.",
+    "У рядку «Інші класифіковані теми» кожну справу з однією або кількома категоріями, наведеними нижче, враховано один раз.": "Other classified topics counts each file once across the categories listed below that row."
   },
   "categories": {
     "politics": "Politics and political surveillance",

@@ -69,7 +69,7 @@ from text_matching import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-SCRIPT_VERSION = "0.18.0"
+SCRIPT_VERSION = "0.18.1"
 CONFIG_DIR = BASE_DIR / "config"
 INPUT_DIR = BASE_DIR / "input"
 INPUT_FILE = INPUT_DIR / "input.xlsx"
@@ -1704,13 +1704,16 @@ def create_service_tables(records: list[Record], categories: list[Category], *,
         ),
     )
 
+    grids = thematic_reports.topic_grids(
+        WORK_DIR, active, categories,
+        {row["sheet_name"]: row["description"] for row in description_rows},
+        sorted(decade_counts), get_decade,
+    )
     theme_decades: dict[str, Counter[int]] = defaultdict(Counter)
-    for record in active:
-        decade = get_decade(record)
-        if decade is None:
-            continue
-        for category_id in record.categories:
-            theme_decades[category_id][decade] += 1
+    for decade, counts in grids[2].items():
+        for (level, key), count in sorted(counts.items()):
+            if level == "category":
+                theme_decades[key][decade] = count
 
     theme_rows: list[dict[str, Any]] = []
     for category_id, counts in theme_decades.items():
@@ -1812,6 +1815,7 @@ def create_service_tables(records: list[Record], categories: list[Category], *,
         "year_components": year_components,
         "years": years,
         "year_counts": year_counts,
+        "topic_grids": grids,
         "theme_decades": theme_decades,
         "description_rows": description_rows,
         "document_type_counts": document_type_counts,
@@ -2380,6 +2384,60 @@ def create_document_type_figure(plt, table_data, components, colors, visual, fil
     save_figure(plt, filename)
 
 
+def create_topic_figures(plt, grids, components, colors, visual, suffix):
+    from matplotlib.ticker import MaxNLocator
+
+    overview, by_sheet, by_decade = grids
+    if not overview:
+        return
+    labels = [
+        fill(visual.text(label) if key == thematic_reports.OTHER else
+             visual.label("categories", key[1], label), 45)
+        for key, label in overview.items()
+    ]
+    values = {sheet: [by_sheet[sheet][key] for key in reversed(overview)] for sheet in components}
+    references = {s: visual.description(s, configured_description_label(s)) for s in components}
+    height = max(4.5, 2 + 0.47 * len(overview) + 0.24 * sum(s.count("\n") for s in labels))
+    figure, axis = plt.subplots(figsize=(13 if visual.bilingual else 12, height))
+    totals = draw_stacked_bars(
+        axis, labels[::-1], components, values, colors, references,
+        horizontal=True, visual=visual,
+    )
+    axis.set_xlim(0, max(totals) * 1.19)
+    axis.get_legend().set_bbox_to_anchor((0.5, 1.06 if height >= 6 else 1.11))
+    axis.set_title(visual.text("Thematic distribution of case titles"), pad=8)
+    axis.set_xlabel(visual.text("Number of case files"))
+    axis.xaxis.set_major_locator(MaxNLocator(integer=True))
+    axis.grid(axis="x", alpha=0.22)
+    axis.set_axisbelow(True)
+    # Measure the actual space after translated tick labels have been laid out.
+    figure.tight_layout()
+    renderer = figure.canvas.get_renderer()
+    segments = (bar for container in axis.containers for bar in container)
+    for bar, label in zip(segments, axis.texts):
+        if not label.get_text():
+            continue
+        available = bar.get_window_extent(renderer).width - renderer.points_to_pixels(3)
+        if label.get_window_extent(renderer).width > available:
+            label.set_fontsize(6)
+        if label.get_window_extent(renderer).width > available:
+            label.set_visible(False)
+    save_figure(plt, "thematic_categories" + suffix)
+
+    if not by_decade:
+        return
+    matrix = [[counts[key] for counts in by_decade.values()] for key in overview]
+    figure, axis = plt.subplots(figsize=(13 if visual.bilingual else 11, max(7, height - 0.65)))
+    image = axis.imshow(matrix, aspect="auto", cmap="Blues", interpolation="nearest", vmin=0)
+    axis.set_yticks(range(len(labels)), labels)
+    axis.set_xticks(range(len(by_decade)), [f"{d}–{str(d + 9)[-2:]}" for d in by_decade],
+                    rotation=45, ha="right")
+    axis.set_title(visual.text("Thematic categories by decade"))
+    axis.set_xlabel(visual.text("Decade"))
+    figure.colorbar(image, ax=axis, label=visual.text("Number of case files"))
+    save_figure(plt, "themes_by_decade" + suffix)
+
+
 def create_figures(plt, records, categories, table_data,
                    visual: Visualization | None = None) -> bool:
     visual = visual or Visualization()
@@ -2398,10 +2456,7 @@ def create_figures(plt, records, categories, table_data,
         }
     )
     active = table_data["active"]
-    category_counts = table_data["category_counts"]
     decade_counts = table_data["decade_counts"]
-    theme_decades = table_data["theme_decades"]
-    category_by_id = {category.id: category for category in categories}
     breakdowns = build_chart_breakdowns(records, active)
     components = breakdowns["components"]
     colors = breakdowns["colors"]
@@ -2454,35 +2509,12 @@ def create_figures(plt, records, categories, table_data,
         figure.suptitle(visual.text('Chronological distribution of case files'), fontsize=13)
         save_figure(plt, "cases_by_year")
 
-    ordered = category_counts.most_common()
-    category_ids = [item[0] for item in ordered][::-1]
-    labels = [fill(visual.label("categories", key, category_by_id[key].label), 45)
-              for key in category_ids]
-    category_values = {
-        component: [
-            breakdowns["categories"][component][category_id]
-            for category_id in category_ids
-        ]
-        for component in components
-    }
-    _, ax = plt.subplots(figsize=(12 if visual.bilingual else 10,
-                                  max(6.5, sum(label.count("\n") + 1 for label in labels) * 0.3)))
-    draw_stacked_bars(
-        ax, labels, components, category_values, colors, component_labels,
-        horizontal=True, visual=visual,
-    )
-    ax.set_title(visual.text('Thematic distribution of case titles'))
-    ax.set_xlabel(visual.text('Number of case files'))
-    ax.grid(axis="x", alpha=0.25)
-    ax.set_axisbelow(True)
-    save_figure(plt, "thematic_categories")
-
-    if table_data["document_type_counts"]:
-        for language in visual.report_languages():
-            filename = "document_types" if language == visual.language else f"document_types.{language}"
-            create_document_type_figure(
-                plt, table_data, components, colors, replace(visual, language=language), filename,
-            )
+    for language in visual.report_languages():
+        view = replace(visual, language=language)
+        suffix = "" if language == visual.language else f".{language}"
+        create_topic_figures(plt, table_data["topic_grids"], components, colors, view, suffix)
+        if table_data["document_type_counts"]:
+            create_document_type_figure(plt, table_data, components, colors, view, "document_types" + suffix)
 
     coverage_keys = ["subject", "context_only", "unclassified"]
     coverage_labels = [
@@ -2506,31 +2538,6 @@ def create_figures(plt, records, categories, table_data,
     ax.set_axisbelow(True)
     save_figure(plt, "classification_coverage")
 
-    if decades and ordered:
-        category_ids = [category_id for category_id, _ in ordered]
-        matrix = [
-            [theme_decades[category_id][decade] for decade in decades]
-            for category_id in category_ids
-        ]
-        plt.figure(figsize=(13 if visual.bilingual else 11,
-                            7 if visual.language == "uk" else
-                            max(7, len(category_ids) * (0.7 if visual.bilingual else 0.5))))
-        image = plt.imshow(matrix, aspect="auto", cmap="Blues")
-        plt.colorbar(image, label=visual.text('Number of case files'))
-        plt.xticks(
-            range(len(decades)),
-            [f"{decade}–{str(decade + 9)[-2:]}" for decade in decades],
-            rotation=45, ha="right",
-        )
-        plt.yticks(
-            range(len(category_ids)),
-            [visual.label("categories", key, category_by_id[key].label) if visual.language == "uk" else
-             fill(visual.label("categories", key, category_by_id[key].label), 45)
-             for key in category_ids],
-        )
-        plt.title(visual.text('Thematic categories by decade'))
-        plt.xlabel(visual.text('Decade'))
-        save_figure(plt, "themes_by_decade")
     return True
 
 

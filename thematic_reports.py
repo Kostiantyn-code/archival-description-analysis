@@ -31,6 +31,47 @@ MARITIME_NOTE = (
 LOCAL_TOTAL = "ДАМО · обидва словники"
 SOURCE_FILE = "dictionary_contributions.csv"
 PERIOD_FILE = "themes_by_period.csv"
+INVENTORY_GRID = "topic_inventory.csv"
+DECADE_GRID = "topic_decades.csv"
+
+
+OVERVIEW_LIMIT = 11
+OTHER = ("other", "other")
+OTHER_LABEL = "Other classified topics"
+
+
+def topic_grids(directory, active, categories, inventories, decades, get_decade):
+    """Rank once per scope. Count each file once in the union of the remaining topics."""
+    totals = Counter(cid for record in active for cid in set(record.categories))
+    ranked = sorted(categories, key=lambda c: -totals[c.id])
+    leading = ranked[:OVERVIEW_LIMIT]
+    remaining = {c.id for c in ranked[OVERVIEW_LIMIT:] if totals[c.id]}
+    by_sheet = {key: Counter() for key in inventories}
+    by_decade = {key: Counter() for key in decades}
+    for record in active:
+        keys = {("category", cid) for cid in record.categories}
+        if remaining.intersection(record.categories):
+            keys.add(OTHER)
+        by_sheet[record.sheet_name].update(keys)
+        decade = get_decade(record)
+        if decade is not None:
+            by_decade[decade].update(keys)
+
+    topics = [("category", c.id, c.macroblock, c.label) for c in ranked]
+    overview = {("category", c.id): c.label for c in leading if totals[c.id]}
+    if remaining:
+        topics.insert(OVERVIEW_LIMIT, (*OTHER, "", OTHER_LABEL))
+        overview[OTHER] = OTHER_LABEL
+    for filename, grid, labels in (
+        (INVENTORY_GRID, by_sheet, inventories),
+        (DECADE_GRID, by_decade, {d: f"{d}–{d + 9}" for d in decades}),
+    ):
+        write_csv(directory / filename,
+                  ["level", "macroblock", "topic", "label", "column_id", "column_label", "cases"],
+                  ({"level": level, "macroblock": block, "topic": key, "label": label,
+                    "column_id": column, "column_label": labels[column], "cases": counts[level, key]}
+                   for level, key, block, label in topics for column, counts in grid.items()))
+    return overview, by_sheet, by_decade
 
 
 def maritime_links():
