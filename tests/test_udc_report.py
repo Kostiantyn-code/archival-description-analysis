@@ -2,12 +2,14 @@
 
 import contextlib
 import csv
+from html.parser import HTMLParser
 import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import openpyxl
 import yaml
@@ -18,6 +20,17 @@ import fond_analysis as analysis
 def read_csv(path):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         return list(csv.DictReader(stream, delimiter=";"))
+
+
+class CountLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "a" and attributes.get("class") == "case-count":
+            self.links.append(urlsplit(attributes["href"]))
 
 
 class UdcReportTests(unittest.TestCase):
@@ -42,6 +55,7 @@ class UdcReportTests(unittest.TestCase):
             book["en"].append((3, "John Smith", 1850, 1))
             book["fr"].append((1, "Une école", 1850, 1))
             book["ru"].append((1, "Дело об открытии училища и негласном надзоре за учащимися", 1850, 1))
+            book["ru"].append((2, "Предписание военного губернатора о врачебном осмотре проституток", 1851, 1))
             book.save(input_dir / "source.xlsx")
             book.close()
             output_root = root / "outputs"
@@ -60,7 +74,7 @@ class UdcReportTests(unittest.TestCase):
             report = next(output_root.iterdir()) / "source"
             manifest = json.loads((report / "run_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(len({row["source_id"] for row in manifest["sources"].values()}), 3)
-            self.assertEqual((terminology.call_count, geography.call_count, types.call_count), (5, 5, 5))
+            self.assertEqual((terminology.call_count, geography.call_count, types.call_count), (6, 6, 6))
             page = (report / "report.html").read_text(encoding="utf-8")
             self.assertIn('href="tables/thematic_evidence.csv"', page)
             self.assertIn("Межі застосування", page)
@@ -89,6 +103,12 @@ class UdcReportTests(unittest.TestCase):
                 self.assertIn(title, markdown)
                 self.assertNotIn(title, english)
             self.assertIn("Changes in thematic composition by historical period", english)
+            case_dir = report / "figures/combined"
+            case_data = (case_dir / "topic_case_data.js").read_text(encoding="utf-8")
+            payload = json.loads(case_data.removeprefix("const topicCases = ").strip().removesuffix(";"))
+            child_cases = [payload["cases"][index] for index in payload["topics"]["medical_police_supervision"]]
+            self.assertEqual([(row["sheet"], row["case"], row["decade"]) for row in child_cases],
+                             [("ru", "2", "1850")])
             for stem in ("topic_inventory", "topic_decades"):
                 detail = f"figures/combined/{stem}.html"
                 self.assertIn(detail, page)
@@ -100,6 +120,25 @@ class UdcReportTests(unittest.TestCase):
                 self.assertIn("Освіта", table)
                 self.assertNotIn('class="other"', table)
                 self.assertIn('class="category"', table)
+                self.assertIn('<th scope="col">Підстава класифікації</th>', table)
+                self.assertIn('class="subcategory"', table)
+                self.assertIn("Лікарсько-поліцейський нагляд за проституцією", table)
+                self.assertIn('title="Громадське здоров’я, гігієна, запобігання нещасним випадкам і безпека"', table)
+                self.assertIn("врачебном осмотре проституток", table)
+                csv_rows = read_csv(report / "tables" / "combined" / f"{stem}.csv")
+                child = [r for r in csv_rows if r["topic"] == "medical_police_supervision"]
+                self.assertEqual(sum(int(r["cases"]) for r in child), 1)
+                self.assertTrue(all(r["parent_id"] == "population_and_society" for r in child))
+                links = CountLinks()
+                links.feed(table)
+                self.assertTrue(all((case_dir / link.path).is_file() for link in links.links))
+                views = [parse_qs(link.fragment) for link in links.links]
+                child_views = [view for view in views if view.get("topic") == ["medical_police_supervision"]]
+                expected_column = "ru" if stem == "topic_inventory" else "1850"
+                self.assertEqual([view.get("column") for view in child_views], [None, [expected_column]])
+            cases_page = (case_dir / "topic_cases.html").read_text(encoding="utf-8")
+            self.assertIn('src="topic_case_data.js"', cases_page)
+            self.assertIn("До тематичної таблиці", cases_page)
             for filename in ("dictionary_contributions.csv", "themes_by_period.csv"):
                 relative = "tables/combined/" + filename
                 self.assertIn(relative, manifest["outputs"])
@@ -138,6 +177,17 @@ class UdcReportTests(unittest.TestCase):
             self.assertTrue(any(row["language"] == "ru" and row["udc_relation"] == "not_mapped" for row in evidence))
             self.assertFalse(any(row["language"] == "fr" for row in evidence))
             tables = report / "tables"
+            detail_evidence = read_csv(tables / "combined/topic_evidence.csv")
+            self.assertTrue(any(
+                row["level"] == "1" and row["source"] == "dictionaries/en.yaml"
+                and row["matched_fragment"] == "school" and row["udc_codes"] == "37"
+                for row in detail_evidence
+            ))
+            self.assertTrue(any(
+                row["level"] == "2" and row["source"] == "topic_details.py"
+                and row["actor_mention"] == "военного губернатора" and row["udc_anchors"] == "35 | 614"
+                for row in detail_evidence
+            ))
             self.assertIn("dictionaries/damo230_manual.tsv", manifest["sha256"])
             all_cases = read_csv(tables / "classification_index.csv")
             for filename, predicate in (
@@ -153,15 +203,15 @@ class UdcReportTests(unittest.TestCase):
                              combined["subject"])
             for path in (tables / "combined/category_counts.csv", tables / "thematic_summary.csv"):
                 education = next(row for row in read_csv(path) if row["category_id"] == "education")
-                self.assertEqual(education["total_titles"], "5")
-                self.assertEqual(education["eligible_titles"], "4")
+                self.assertEqual(education["total_titles"], "6")
+                self.assertEqual(education["eligible_titles"], "5")
                 self.assertEqual(education["skipped_language_titles"], "1")
                 count = int(education["cases"])
-                self.assertEqual(education["percent_of_analyzed_titles"], f"{count / 5 * 100:.2f}")
-                self.assertEqual(education["percent_of_eligible_titles"], f"{count / 4 * 100:.2f}")
+                self.assertEqual(education["percent_of_analyzed_titles"], f"{count / 6 * 100:.2f}")
+                self.assertEqual(education["percent_of_eligible_titles"], f"{count / 5 * 100:.2f}")
                 surveillance = next(row for row in read_csv(path) if row["category_id"] == "restriction_surveillance")
-                self.assertEqual(surveillance["eligible_titles"], "1")
-                self.assertEqual(surveillance["percent_of_eligible_titles"], "100.00")
+                self.assertEqual(surveillance["eligible_titles"], "2")
+                self.assertEqual(surveillance["percent_of_eligible_titles"], "50.00")
 
     def test_cached_export_preserves_cell_attributes(self):
         from openpyxl.comments import Comment
