@@ -7,16 +7,18 @@ from collections import Counter
 from dataclasses import replace
 from functools import lru_cache, partial
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from models import Issue, Record
 from localization import REPORT_CREDITS, REPORT_LANGUAGES, Report, Visualization
 from language_packs import LanguageRegistry
 from geography import MAP_FILENAME, VIEWS
 from udc_report import category_anchor_labels, udc_class_url, udc_reference
+from report_utils import json_for_script
 import restrictions
 import thematic_reports
 import historical_topics
+import topic_details
 
 
 CHARTS = {
@@ -126,15 +128,19 @@ def _csv_table(path: Path, root: Path, columns, limit: int = 50, *,
     if with_category_udc:
         headers.append(tr('Broader UDC class'))
         for cells, row in zip(rows, raw_rows):
-            links = [
-                f'<a href="{_escape(udc_class_url(code, report.visual.language))}" '
-                f'title="{_escape(label)}" aria-label="{_escape(code + " — " + label)}">{_escape(code)}</a>'
-                for code, label in category_anchor_labels(row.get("category_id"), report.visual.language)
-            ]
-            cells.append(" · ".join(links) or _escape(tr('No UDC class assigned')))
+            cells.append(_udc_links(category_anchor_labels(row.get("category_id"), report.visual.language), report))
     note = tr('Showing {0} of {1} rows. ', len(rows), count) if count > limit else ""
     return (_table(headers, rows, tr=tr, cell_html=str)
             + f'<p class="muted">{note}{_link(path, root, tr('Full CSV table'))}</p>')
+
+
+def _udc_links(indexes, report):
+    links = [
+        f'<a href="{_escape(udc_class_url(code, report.visual.language))}" '
+        f'title="{_escape(label)}" aria-label="{_escape(code + " — " + label)}">{_escape(code)}</a>'
+        for code, label in indexes
+    ]
+    return " · ".join(links) or _escape(report.text('No UDC class assigned'))
 
 
 def _files(paths, root: Path, report: Report = Report()) -> str:
@@ -175,7 +181,33 @@ TOPIC_TABLES = {
 }
 
 
-def _topic_details(path, csv_path, workbook, scope_title, report, back_url, title, rows):
+def _basis_cell(sources, report):
+    if not sources:
+        return "—"
+    tr = report.text
+    items = []
+    for source, terms in sorted(sources.items()):
+        samples = []
+        for (origin, found, form), _ in terms.most_common(5):
+            if origin == "inventory_section":
+                form = tr("Inventory heading") + " · " + form
+            if not found:
+                form = tr("Dictionary form") + " · " + form
+            samples.append(_escape(form))
+        items.append(f'<li><code>{_escape(source)}</code><br>{" · ".join(samples)}</li>')
+    summary = _escape(tr("Sources and examples"))
+    return f'<details><summary>{summary}</summary><ul>{"".join(items)}</ul></details>'
+
+
+def _topic_name(level, key, label, report):
+    if level == "other":
+        return report.text(thematic_reports.OTHER_LABEL)
+    if level == "subcategory":
+        return report.text(label)
+    return report.visual.label("categories", key, label)
+
+
+def _topic_details(path, csv_path, workbook, scope_title, report, back_url, title, rows, detail, case_page):
     tr = report.text
     visual = report.visual
     inventory = csv_path.name == thematic_reports.INVENTORY_GRID
@@ -186,26 +218,53 @@ def _topic_details(path, csv_path, workbook, scope_title, report, back_url, titl
         columns[column] = visual.description(column, label) if inventory else label
         key = row["level"], row["topic"], row["label"]
         matrix.setdefault(key, {})[column] = int(row["cases"])
+    bases = detail
     heading = "".join(f'<th scope="col">{_escape(label)}</th>' for label in
-                      (tr("Category"), tr("Total:").rstrip(":"), *columns.values()))
+                      (tr("Category"), tr("Total:").rstrip(":"), *columns.values(),
+                       tr("Broader UDC class"), tr("Classification basis")))
     body = []
     has_other = False
+    kind = "inventory" if inventory else "decade"
     for (level, key, label), counts in matrix.items():
+        has_other |= level == "other"
+        name = _topic_name(level, key, label, report)
+        values = [counts.get(column, 0) for column in columns]
+        selections = [(None, sum(values)), *zip(columns, values)]
+        cells = []
+        for column, value in selections:
+            if not value:
+                cells.append("<td>0</td>")
+                continue
+            params = {"view": kind, "topic": key}
+            if column is not None:
+                params["column"] = column
+            href = case_page + "#" + urlencode(params)
+            label = f"{name} · {columns[column] if column is not None else tr('Total:').rstrip(':')} · {value}"
+            cells.append(f'<td><a class="case-count" href="{_escape(href)}" aria-label="{_escape(label)}">{value}</a></td>')
         if level == "other":
-            has_other = True
-            name = tr(thematic_reports.OTHER_LABEL)
+            indexes, basis = "—", "—"
         else:
-            name = visual.label("categories", key, label)
-        values = [counts[column] for column in columns]
-        cells = "".join(f"<td>{value}</td>" for value in values)
-        body.append(f'<tr class="{level}"><th scope="row">{_escape(name)}</th>'
-                    f'<td>{sum(values)}</td>{cells}</tr>')
+            if level == "subcategory":
+                codes = topic_details.topic_anchors(level, key)
+                descriptions = udc_reference()["class_descriptions"]
+                labels = [(code, descriptions[code][0 if visual.language == "uk" else 1]) for code in codes]
+            else:
+                labels = category_anchor_labels(key, visual.language)
+            indexes = _udc_links(labels, report)
+            basis = _basis_cell(bases.get(key), report)
+        body.append(f'<tr class="{level}" id="topic-{_escape(key)}"><th scope="row">{_escape(name)}</th>'
+                    f'{"".join(cells)}<td class="udc">{indexes}</td><td class="basis">{basis}</td></tr>')
     note = tr("A file may belong to several categories.")
     if has_other:
-        note += " " + tr("Other classified topics counts each file once across the categories listed below that row.")
+        note += " " + tr("Other classified topics counts each file once across the first-level categories below that row.")
     if not inventory:
         note += " " + tr("Only files with a valid start year or section year are included.")
+    editor_note = tr("Second-level topics use their own title rules. Their counts are independent of the first-level assignments.")
+    editor_note += " " + tr("UDC codes indicate broader subject classes.")
+    editor_note += " " + tr("The CSV lists sources and matches for each file.")
     csv_url = "../../" + quote(csv_path.as_posix(), safe="/")
+    evidence_url = "../../" + quote(csv_path.with_name(topic_details.EVIDENCE_FILE).as_posix(), safe="/")
+    edition = udc_reference()
     title = _escape(title)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"""<!doctype html>
@@ -222,17 +281,143 @@ th,td{{padding:9px 12px;border-bottom:1px solid #d7e1ea;text-align:right;backgro
 thead th{{position:sticky;top:0;z-index:2;background:#203f5a;color:white;vertical-align:bottom}}
 th:first-child{{position:sticky;left:0;text-align:left;min-width:clamp(145px,26vw,340px)}}
 thead th:first-child{{z-index:3}}tbody th{{font-weight:400}}tr.other ~ tr.category th{{padding-left:28px}}
+.subcategory th{{padding-left:2.2rem;color:#324f65;background:#eef5fa}}
+.subcategory td{{background:#f5f9fc}}
+.udc,.basis{{text-align:left}}.udc{{min-width:6em}}.basis{{min-width:15em}}
+.basis summary{{cursor:pointer}}.basis ul{{margin:.4em 0;padding-left:1.2em}}.basis li{{margin:.3em 0}}
+.case-count{{display:inline-block;min-width:2ch;text-underline-offset:3px}}
+tr:target>*{{background:#fff2d6}}
 .other>*{{background:#dae9f5;color:#163f60;font-weight:700}}
 td:nth-child(2){{font-weight:700;border-right:1px solid #d7e1ea}}
 tbody tr:hover>*{{background:#fff2d6}}
 @media print{{.grid{{max-height:none;overflow:visible}}nav{{display:none}}th,td{{padding:3px;font-size:9px}}}}
 </style></head><body><main>
 <nav><a href="{_escape(back_url)}">← {_escape(tr("Back to the main report"))}</a>
-<a href="{_escape(csv_url)}">{_escape(tr("Full CSV table"))}</a></nav>
+<a href="{_escape(csv_url)}">{_escape(tr("Full CSV table"))}</a>
+<a href="{_escape(evidence_url)}">{_escape(tr("Thematic evidence for each file (CSV)"))}</a></nav>
 <h1>{title}</h1><p>{_escape(workbook)} · {_escape(scope_title)}</p>
-<p>{_escape(note)}</p><div class="grid" tabindex="0">
+<p>{_escape(note)}</p><p>{_escape(editor_note)}</p>
+<p><a href="{_escape(edition["edition_source"])}">{_escape(edition["edition"])}</a></p>
+<div class="grid" tabindex="0">
 <table aria-label="{title}"><thead><tr>{heading}</tr></thead><tbody>{''.join(body)}</tbody></table>
 </div></main></body></html>""", encoding="utf-8")
+
+
+def _write_topic_cases(path, suffix, report, tables):
+    tr = report.text
+    topics, inventories, decades, return_pages = {}, {}, {}, {}
+    for chart, (rows, _) in tables.items():
+        filename, _ = TOPIC_TABLES[chart]
+        is_inventory = filename == thematic_reports.INVENTORY_GRID
+        return_pages["inventory" if is_inventory else "decade"] = Path(filename).stem + suffix + ".html"
+        for row in rows:
+            key, label = row["column_id"], row["column_label"]
+            if is_inventory:
+                inventories[key] = report.visual.description(key, label)
+            else:
+                decades[key] = label
+            topics[row["topic"]] = _topic_name(row["level"], row["topic"], row["label"], report)
+    config = json_for_script({
+        "topics": topics, "inventories": inventories, "decades": decades, "returnPages": return_pages,
+        "total": tr("All cases in the selected topic"), "empty": tr("No cases in this selection."),
+        "range": tr("Cases {0}–{1} of {2}"),
+    })
+    title = _escape(tr("Case list"))
+    headers = "".join(f'<th scope="col">{_escape(tr(label))}</th>'
+                      for label in ("Inventory", "Case number", "Dates", "Case title"))
+    path.write_text(f"""<!doctype html>
+<html lang="{report.visual.language}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>
+body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.5 system-ui,sans-serif}}
+main{{max-width:1160px;margin:auto;padding:clamp(12px,3vw,32px)}}a{{color:#245c87}}
+h1{{line-height:1.15;margin-bottom:.4em}}#selection{{color:#506880}}
+.grid{{overflow:auto;border:1px solid #d7e1ea;border-radius:5px}}
+table{{width:100%;border-spacing:0;font-size:14px;background:white}}
+th,td{{padding:9px 12px;border-bottom:1px solid #d7e1ea;text-align:left;vertical-align:top}}
+thead th{{background:#203f5a;color:white}}td:last-child{{min-width:14em}}
+td:nth-child(2){{white-space:nowrap}}td:nth-child(3){{min-width:7em;white-space:pre-line}}
+tbody tr:nth-child(even){{background:#f2f6fa}}
+#pagination{{display:flex;flex-wrap:wrap;gap:12px;margin:15px 0}}#pagination[hidden]{{display:none}}
+button{{font:inherit;padding:.4em .8em}}a:focus-visible,button:focus-visible{{outline:2px solid #245c87;outline-offset:2px}}
+</style></head><body><main>
+<p><a id="back" href="{_escape(next(iter(return_pages.values())))}">← {_escape(tr("Back to the thematic table"))}</a></p>
+<h1 id="topic">{title}</h1>
+<p id="selection"></p><p id="range" aria-live="polite"></p>
+<div class="grid" tabindex="0"><table><thead><tr>{headers}</tr></thead><tbody id="cases"></tbody></table></div>
+<div id="pagination" hidden>
+<button type="button" id="previous">{_escape(tr("Previous page"))}</button>
+<button type="button" id="next">{_escape(tr("Next page"))}</button>
+</div></main>
+<script src="{topic_details.CASE_DATA_FILE}"></script>
+<script>
+const caseView = {config};
+""" + _TOPIC_CASE_SCRIPT + """
+</script></body></html>""", encoding="utf-8")
+
+
+_TOPIC_CASE_SCRIPT = r"""
+const heading = document.getElementById("topic");
+const selection = document.getElementById("selection");
+const range = document.getElementById("range");
+const body = document.getElementById("cases");
+const previous = document.getElementById("previous");
+const next = document.getElementById("next");
+const pagination = document.getElementById("pagination");
+const pageSize = 100;
+let matches = [];
+let offset = 0;
+
+function renderPage() {
+    const end = Math.min(offset + pageSize, matches.length);
+    const rows = document.createDocumentFragment();
+    for (const record of matches.slice(offset, end)) {
+        const row = document.createElement("tr");
+        for (const value of [caseView.inventories[record.sheet] || record.sheet,
+                             record.case, record.dates, record.title]) {
+            const cell = document.createElement("td");
+            cell.textContent = value || "—";
+            row.append(cell);
+        }
+        rows.append(row);
+    }
+    body.replaceChildren(rows);
+    range.textContent = matches.length
+        ? caseView.range.replace(/{([012])}/g, (_, i) => [offset + 1, end, matches.length][i])
+        : caseView.empty;
+    pagination.hidden = matches.length <= pageSize;
+    previous.disabled = offset === 0;
+    next.disabled = end === matches.length;
+}
+
+function selectCases() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const kind = params.get("view") === "decade" ? "decade" : "inventory";
+    const key = params.get("topic");
+    const column = params.get("column");
+    const columns = kind === "decade" ? caseView.decades : caseView.inventories;
+    const returnPage = caseView.returnPages[kind];
+    if (returnPage) {
+        document.getElementById("back").href = returnPage + "#topic-" + encodeURIComponent(key || "");
+    }
+    heading.textContent = Object.hasOwn(caseView.topics, key) ? caseView.topics[key] : document.title;
+    selection.textContent = column === null ? caseView.total : (Object.hasOwn(columns, column) ? columns[column] : "");
+    const ids = Object.hasOwn(topicCases.topics, key) ? topicCases.topics[key] : [];
+    matches = ids.map(id => topicCases.cases[id]).filter(record => {
+        if (kind === "decade") {
+            return record.decade && (column === null || record.decade === column);
+        }
+        return column === null || record.sheet === column;
+    });
+    offset = 0;
+    renderPage();
+}
+
+previous.addEventListener("click", () => { offset -= pageSize; renderPage(); range.scrollIntoView(); });
+next.addEventListener("click", () => { offset += pageSize; renderPage(); range.scrollIntoView(); });
+window.addEventListener("hashchange", selectCases);
+selectCases();
+"""
 
 
 def _document_type_details(path, csv_path, workbook, scope_title, report, back_url, rows):
@@ -312,6 +497,19 @@ def write_html_report(
             if path.is_file():
                 with path.open(encoding="utf-8-sig", newline="") as stream:
                     topic_tables[chart] = list(csv.DictReader(stream, delimiter=";"))
+        if source_rows := next((rows for rows in topic_tables.values() if rows), None):
+            by_inventory, by_decade, case_data = topic_details.prepare_details(
+                root / "tables" / scope, root / "tables" / "thematic_evidence.csv",
+                active, year_bounds, source_rows,
+            )
+            topic_details.write_case_data(root / "figures" / scope / topic_details.CASE_DATA_FILE, case_data)
+            topic_tables = {
+                chart: (topic_details.enrich_table(root / "tables" / scope / filename, rows, detail), detail[1])
+                for (chart, (filename, _)), detail in zip(TOPIC_TABLES.items(), (by_inventory, by_decade))
+                if (rows := topic_tables.get(chart))
+            }
+        else:
+            topic_tables = {}
         prepared[scope] = {
             "topic_tables": topic_tables,
             "comparisons": thematic_reports.read_tables(root / "tables" / scope, len(active)),
@@ -437,14 +635,16 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
             ("percent_of_analyzed_titles", tr('% of all files in this scope'))])
         suffix = "" if paths[visual.language] == "report.html" else f".{visual.language}"
         detail_links = {}
-        for chart, rows in stats["topic_tables"].items():
-            if not rows:
-                continue
+        case_page = f"topic_cases{suffix}.html"
+        for chart, (rows, bases) in stats["topic_tables"].items():
             filename, caption = TOPIC_TABLES[chart]
             details_path = figures / (Path(filename).stem + suffix + ".html")
             _topic_details(details_path, (tables / filename).relative_to(root), workbook_name, title,
-                           report, f"../../{paths[visual.language]}#{anchor}-{chart}", tr(caption), rows)
+                           report, f"../../{paths[visual.language]}#{anchor}-{chart}", tr(caption),
+                           rows, bases, case_page)
             detail_links[chart] = _link(details_path, root, tr(caption))
+        if stats["topic_tables"]:
+            _write_topic_cases(figures / case_page, suffix, report, stats["topic_tables"])
         if rows := document_details.get(scope):
             details_path = figures / f"document_types_by_description{suffix}.html"
             _document_type_details(
