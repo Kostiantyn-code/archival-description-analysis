@@ -15,6 +15,7 @@ from language_packs import LanguageRegistry
 from geography import MAP_FILENAME, VIEWS
 from udc_report import category_anchor_labels, udc_class_url, udc_reference
 from report_utils import json_for_script
+import report_style
 import restrictions
 import thematic_reports
 import historical_topics
@@ -47,14 +48,15 @@ def _link(path: Path, root: Path, label: str | None = None, report: Report = Rep
     return f'<a href="{_url(path, root)}">{_escape(label or path.name)}</a>'
 
 
-def _table(headers, rows, tr=Report().text, *, cell_html=_escape) -> str:
+def _table(headers, rows, tr=Report().text, *, cell_html=_escape, numeric=True) -> str:
     rows = list(rows)
     if not rows:
         return tr('<p class="muted">No data for this scope.</p>')
     head = "".join(f'<th scope="col">{_escape(value)}</th>' for value in headers)
     body = "".join("<tr>" + "".join(f"<td>{cell_html(value)}</td>" for value in row)
                    + "</tr>" for row in rows)
-    return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    layout = ' class="numbers"' if numeric else ""
+    return f'<div class="table-wrap" tabindex="0"><table{layout}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def _classification_methodology(root, report):
@@ -95,7 +97,7 @@ def _classification_methodology(root, report):
         f'<p>{_escape(tr("Версія правил {0}.", restrictions.VERSION))} {_escape(tr(restrictions.PROVENANCE))}</p>'
         f'<p>{_escape(tr("Джерело історичних формулювань"))} · '
         f'<a href="{restrictions.HISTORICAL_SOURCE}">{_escape(collection)}</a> (2013)</p>'
-        + _table([tr(header) for header in headers], rows, tr, cell_html=str)
+        + _table([tr(header) for header in headers], rows, tr, cell_html=str, numeric=False)
         + f'<p>{_escape(tr(restrictions.SCOPE))}</p><ul>'
         + "".join(f"<li>{link}</li>" for link in links)
         + f'</ul><p>{_escape(tr(thematic_reports.MARITIME_NOTE))}</p><p>{marine_links}</p></section>'
@@ -117,7 +119,7 @@ def _csv_preview(path: Path, limit: int):
 
 
 def _csv_table(path: Path, root: Path, columns, limit: int = 50, *,
-               report: Report, preview, with_category_udc: bool = False) -> str:
+               report: Report, preview, with_category_udc: bool = False, numeric=True) -> str:
     tr = report.text
     result = preview(path, limit)
     if result is None:
@@ -130,7 +132,7 @@ def _csv_table(path: Path, root: Path, columns, limit: int = 50, *,
         for cells, row in zip(rows, raw_rows):
             cells.append(_udc_links(category_anchor_labels(row.get("category_id"), report.visual.language), report))
     note = tr('Showing {0} of {1} rows. ', len(rows), count) if count > limit else ""
-    return (_table(headers, rows, tr=tr, cell_html=str)
+    return (_table(headers, rows, tr=tr, cell_html=str, numeric=numeric)
             + f'<p class="muted">{note}{_link(path, root, tr('Full CSV table'))}</p>')
 
 
@@ -154,15 +156,6 @@ def html_report_paths(visual: Visualization) -> dict[str, str]:
             for code in visual.report_languages()}
 
 
-FLAGS = {
-    "uk": '<path fill="#005bbb" d="M0 0h24v8H0z"/><path fill="#ffd500" d="M0 8h24v8H0z"/>',
-    "en": '<path fill="#012169" d="M0 0h24v16H0z"/><path d="m0 0 24 16M24 0 0 16" stroke="#fff" stroke-width="4"/><path d="m0 0 24 16M24 0 0 16" stroke="#c8102e" stroke-width="1.4"/><path d="M12 0v16M0 8h24" stroke="#fff" stroke-width="6"/><path d="M12 0v16M0 8h24" stroke="#c8102e" stroke-width="3.5"/>',
-    "hr": '<path fill="#ff0000" d="M0 0h24v5.33H0z"/><path fill="#fff" d="M0 5.33h24v5.34H0z"/><path fill="#171796" d="M0 10.67h24V16H0z"/><path fill="#fff" d="M9 5h6v4.5c0 1.5-1.5 2.5-3 3-1.5-.5-3-1.5-3-3z"/><path fill="#f00" d="M9 5h2v2H9zm4 0h2v2h-2zm-2 2h2v2h-2zM9 9h2v2h-1zm4 0h2l-1 2h-1zm-2 2h2v1h-2z"/><path fill="#46a1e3" d="M9 4h1V3h1v1h2V3h1v1h1v1H9z"/>',
-    "it": '<path fill="#009246" d="M0 0h8v16H0z"/><path fill="#fff" d="M8 0h8v16H8z"/><path fill="#ce2b37" d="M16 0h8v16h-8z"/>',
-    "ru": '<path fill="#fff" d="M0 0h24v5.33H0z"/><path fill="#0039a6" d="M0 5.33h24v5.34H0z"/><path fill="#d52b1e" d="M0 10.67h24V16H0z"/>',
-}
-
-
 def _language_switch(paths, visual, tr) -> str:
     if len(paths) < 2:
         return ""
@@ -170,8 +163,7 @@ def _language_switch(paths, visual, tr) -> str:
     for code, path in paths.items():
         name = REPORT_LANGUAGES[code]
         current = ' aria-current="page"' if code == visual.language else ""
-        flag = f'<svg viewBox="0 0 24 16" aria-hidden="true" focusable="false">{FLAGS[code]}</svg>'
-        links.append(f'<a href="{path}" hreflang="{code}" lang="{code}"{current}>{flag}{_escape(name)}</a>')
+        links.append(f'<a href="{path}" hreflang="{code}" lang="{code}"{current}>{_escape(name)}</a>')
     return f'<nav class="languages" aria-label="{_escape(tr("Report language"))}">{"".join(links)}</nav>'
 
 
@@ -270,35 +262,14 @@ def _topic_details(path, csv_path, workbook, scope_title, report, back_url, titl
     path.write_text(f"""<!doctype html>
 <html lang="{visual.language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<style>
-body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.5 system-ui,sans-serif}}
-main{{max-width:1360px;margin:auto;padding:clamp(12px,3vw,32px)}}a{{color:#245c87}}
-nav{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}}
-h1{{line-height:1.15;margin-bottom:.4em}}h1+p{{margin-top:0;color:#506880}}
-.grid{{overflow:auto;max-height:74vh;border:1px solid #d7e1ea}}
-table{{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}}
-th,td{{padding:9px 12px;border-bottom:1px solid #d7e1ea;text-align:right;background:white}}
-thead th{{position:sticky;top:0;z-index:2;background:#203f5a;color:white;vertical-align:bottom}}
-th:first-child{{position:sticky;left:0;text-align:left;min-width:clamp(145px,26vw,340px)}}
-thead th:first-child{{z-index:3}}tbody th{{font-weight:400}}tr.other ~ tr.category th{{padding-left:28px}}
-.subcategory th{{padding-left:2.2rem;color:#324f65;background:#eef5fa}}
-.subcategory td{{background:#f5f9fc}}
-.udc,.basis{{text-align:left}}.udc{{min-width:6em}}.basis{{min-width:15em}}
-.basis summary{{cursor:pointer}}.basis ul{{margin:.4em 0;padding-left:1.2em}}.basis li{{margin:.3em 0}}
-.case-count{{display:inline-block;min-width:2ch;text-underline-offset:3px}}
-tr:target>*{{background:#fff2d6}}
-.other>*{{background:#dae9f5;color:#163f60;font-weight:700}}
-td:nth-child(2){{font-weight:700;border-right:1px solid #d7e1ea}}
-tbody tr:hover>*{{background:#fff2d6}}
-@media print{{.grid{{max-height:none;overflow:visible}}nav{{display:none}}th,td{{padding:3px;font-size:9px}}}}
-</style></head><body><main>
+<style>{report_style.TOPICS}</style></head><body><main>
 <nav><a href="{_escape(back_url)}">← {_escape(tr("Back to the main report"))}</a>
 <a href="{_escape(csv_url)}">{_escape(tr("Full CSV table"))}</a>
 <a href="{_escape(evidence_url)}">{_escape(tr("Thematic evidence for each file (CSV)"))}</a></nav>
 <h1>{title}</h1><p>{_escape(workbook)} · {_escape(scope_title)}</p>
 <p>{_escape(note)}</p><p>{_escape(editor_note)}</p>
 <p><a href="{_escape(edition["edition_source"])}">{_escape(edition["edition"])}</a></p>
-<div class="grid" tabindex="0">
+<div class="table-wrap" tabindex="0">
 <table aria-label="{title}"><thead><tr>{heading}</tr></thead><tbody>{''.join(body)}</tbody></table>
 </div></main></body></html>""", encoding="utf-8")
 
@@ -328,27 +299,15 @@ def _write_topic_cases(path, suffix, report, tables):
     path.write_text(f"""<!doctype html>
 <html lang="{report.visual.language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<style>
-body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.5 system-ui,sans-serif}}
-main{{max-width:1160px;margin:auto;padding:clamp(12px,3vw,32px)}}a{{color:#245c87}}
-h1{{line-height:1.15;margin-bottom:.4em}}#selection{{color:#506880}}
-.grid{{overflow:auto;border:1px solid #d7e1ea;border-radius:5px}}
-table{{width:100%;border-spacing:0;font-size:14px;background:white}}
-th,td{{padding:9px 12px;border-bottom:1px solid #d7e1ea;text-align:left;vertical-align:top}}
-thead th{{background:#203f5a;color:white}}td:last-child{{min-width:14em}}
-td:nth-child(2){{white-space:nowrap}}td:nth-child(3){{min-width:7em;white-space:pre-line}}
-tbody tr:nth-child(even){{background:#f2f6fa}}
-#pagination{{display:flex;flex-wrap:wrap;gap:12px;margin:15px 0}}#pagination[hidden]{{display:none}}
-button{{font:inherit;padding:.4em .8em}}a:focus-visible,button:focus-visible{{outline:2px solid #245c87;outline-offset:2px}}
-</style></head><body><main>
-<p><a id="back" href="{_escape(next(iter(return_pages.values())))}">← {_escape(tr("Back to the thematic table"))}</a></p>
+<style>{report_style.CASES}</style></head><body><main>
+<nav><a id="back" href="{_escape(next(iter(return_pages.values())))}">← {_escape(tr("Back to the thematic table"))}</a></nav>
 <h1 id="topic">{title}</h1>
 <p id="selection"></p><p id="range" aria-live="polite"></p>
-<div class="grid" tabindex="0"><table><thead><tr>{headers}</tr></thead><tbody id="cases"></tbody></table></div>
-<div id="pagination" hidden>
+<div class="table-wrap" tabindex="0"><table><thead><tr>{headers}</tr></thead><tbody id="cases"></tbody></table></div>
+<nav id="pagination" hidden>
 <button type="button" id="previous">{_escape(tr("Previous page"))}</button>
 <button type="button" id="next">{_escape(tr("Next page"))}</button>
-</div></main>
+</nav></main>
 <script src="{topic_details.CASE_DATA_FILE}"></script>
 <script>
 const caseView = {config};
@@ -446,15 +405,8 @@ def _document_type_details(path, csv_path, workbook, scope_title, report, back_u
     path.write_text(f'''<!doctype html>
 <html lang="{report.visual.language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<style>
-body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.55 system-ui,sans-serif}}
-main{{max-width:960px;margin:auto;padding:clamp(12px,4vw,28px)}}a{{color:#245c87}}
-section{{margin-top:32px}}h1,h2{{line-height:1.2}}.table-wrap{{overflow:auto}}
-table{{width:100%;min-width:360px;border-collapse:collapse;background:white}}
-th,td{{padding:8px 12px;border-bottom:1px solid #d7e1ea;text-align:left}}
-th{{background:#e8f0f7}}th:not(:first-child),td:not(:first-child){{text-align:right}}
-</style></head><body><main>
-<p><a href="{_escape(back_url)}">{_escape(tr("Back to the main report"))}</a></p>
+<style>{report_style.BASE}</style></head><body><main>
+<nav><a href="{_escape(back_url)}">{_escape(tr("Back to the main report"))}</a></nav>
 <h1>{title}</h1><p>{_escape(workbook)} · {_escape(scope_title)}</p>
 <p>{_escape(tr("These are mentions in titles. The contents of the underlying files have not been verified."))}</p>
 <p>{_escape(tr("Each share uses all analysed titles in the corresponding inventory. A title can mention several document types."))}</p>
@@ -558,7 +510,7 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
             ("label_" + visual.language if visual.language in {"uk", "hr", "it"} else "label_en", tr('Concept')),
             ("role", tr('Concept role')), ("udc_codes", tr('Broader UDC class')),
             ("scope_note_uk" if visual.language == "uk" else "scope_note", tr('Scope note')),
-        ], limit=len(registry.reference["concepts"]))
+        ], limit=len(registry.reference["concepts"]), numeric=False)
         edition = udc_reference()
         udc_section = tr('''<section id="udc"><h2>Тематика та УДК</h2>
 <p>Індекси УДК відображають авторське зіставлення з ширшими тематичними класами. Таблиця підстав містить словникові збіги й правила, за якими визначено тематику.</p>
@@ -587,11 +539,12 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         def percent(value):
             return f"{value / total * 100:.2f}" if total else "—"
 
-        cards = "".join(f'<article class="card"><strong>{_escape(value)}</strong><span>{label}</span></article>'
+        totals = "  ·  ".join(f'<strong>{_escape(value)}</strong> {_escape(label)}'
                         for value, label in ((total, tr('files analysed')),
                                              (stats["inventories"], tr('inventories')), (year_range, tr('file date range'))))
+        summary = f'<p class="totals">{totals}</p>'
         for message, languages in stats["notices"]:
-            cards += '<p class="note">' + _escape(tr(message, languages)) + '</p>'
+            summary += '<p class="note">' + _escape(tr(message, languages)) + '</p>'
         quality = table([tr('Metric'), tr('Count')], [
             (tr('Errors'), counts["ERROR"]), (tr('Warnings'), counts["WARNING"]),
             (tr('Empty date fields'), stats["empty_dates"]),
@@ -686,7 +639,7 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
         report_files = files(reports.glob("*"), root)
         table_files = files(tables.glob("*.csv"), root)
         sections.append(tr('''<section id="{0}"><h2>{1}</h2>
-<p class="muted">{2}</p><div class="cards">{3}</div>
+{2}{3}
 <h3>Склад за описами</h3>{4}
 <h3>Якість даних</h3>{5}{6}
 <h3>Покриття тематичною класифікацією</h3>{7}
@@ -700,7 +653,9 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
 <p>Показано згадки в заголовках, а не перевірений склад документів усередині справ.</p>
 <p>{15}</p><h3>Графіки</h3>{12}<h3>Інтерактивні звіти</h3>{13}
 <details><summary>Усі таблиці цього зрізу</summary>{14}</details>
-<p><a href="#top">До початку</a></p></section>''', anchor, _escape(title), _escape('; '.join(refs)), cards, descriptions, quality, report_files, coverage, categories, block_table, chronology, types, chart_html, interactive, table_files,
+<p><a href="#top">До початку</a></p></section>''', anchor, _escape(title),
+            '<p class="scope">' + _escape('; '.join(refs)) + '</p>' if refs and scope == 'combined' else '',
+            summary, descriptions, quality, report_files, coverage, categories, block_table, chronology, types, chart_html, interactive, table_files,
             _escape(tr('Included in analysis: {0} · Withdrawn: {1}', total, stats["withdrawn"]))))
     exports = files((root / "thematic_exports").rglob("*"), root)
     general = files([root / "run_manifest.json", *(root / "tables").glob("*.csv")], root)
@@ -709,25 +664,15 @@ def _render_report(root, workbook_name, prepared, script_version, dictionary_ver
     page = tr('''<!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Аналіз архівних описів — {0}</title>
-<style>
-:root{color-scheme:light;--ink:#203549;--line:#d7e1ea;--blue:#245c87}
-*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
-main{max-width:1200px;margin:auto;padding:28px}h1{font-size:30px}h2{margin-top:48px;border-bottom:3px solid var(--blue);padding-bottom:10px}h3{margin-top:28px}
-a{color:var(--blue);overflow-wrap:anywhere}nav{display:flex;flex-wrap:wrap;gap:10px 22px}.muted,figcaption{color:#546778;font-size:14px}
-.languages{gap:8px;margin:12px 0 18px}.languages a{display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:white;text-decoration:none}.languages a[aria-current]{border-color:var(--blue);font-weight:650}.languages a:hover,.languages a:focus-visible{text-decoration:underline}.languages svg{width:24px;height:16px;border-radius:2px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:20px 0}.card{background:white;border:1px solid var(--line);border-radius:10px;padding:18px}.card strong,.card span{display:block}.card strong{font-size:26px}
-.table-wrap{overflow:auto;background:white;border:1px solid var(--line)}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}th{background:#e8f0f7}tr:nth-child(even){background:#f8fafc}
-figure{margin:20px 0;padding:12px;background:white;border:1px solid var(--line)}img{max-width:100%;height:auto;display:block;margin:auto}figcaption{text-align:center}
-.note{padding:14px 18px;background:#fff5db;border-left:4px solid #c38a25}summary{cursor:pointer;font-weight:600}li{margin:6px 0}footer{margin:32px 0;font-size:14px}
-@media(max-width:600px){main{padding:14px}h1{font-size:24px}}
-@media print{body{background:white}nav,details{display:none}main{max-width:none;padding:0}figure,.card{break-inside:avoid}}
-</style></head><body><main id="top"><h1>Аналіз архівних описів</h1>
+<style>{14}</style></head><body><main id="top"><header>
 {10}
+<h1>Аналіз архівних описів</h1>
 <p>Вхідна книга: <strong>{1}</strong></p>
 <p class="muted">Програма {2} · словники {3}</p>
 <p class="note">Спільний зріз охоплює всі описи однієї книги. Підсумки окремих фондів є його складовими:
 їх не потрібно додавати до спільного підсумку. Аналіз стосується заголовків справ.</p>
-<nav aria-label="Розділи звіту">{4} {8}<a href="#methodology">Методологія тематичної класифікації</a><a href="#downloads">Файли результатів</a></nav>
+</header>
+<nav class="contents" aria-label="Розділи звіту">{4} {8}<a href="#methodology">Методологія тематичної класифікації</a><a href="#downloads">Файли результатів</a></nav>
 {11}
 {5}{13}{9}<section id="downloads"><h2>Файли результатів</h2>{6}
 <h3>Тематичні вибірки</h3>{7}</section>
@@ -741,5 +686,5 @@ figure{margin:20px 0;padding:12px;background:white;border:1px solid var(--line)}
         '<p class="muted">' + _escape(tr('Shared charts and supplementary reports are provided in the primary report language or in English where a translation is unavailable.')) + '</p>'
         if len(paths) > 1 or visual.language not in {"uk", "en"} else '',
         '<ul>' + ''.join(f'<li><a href="{_escape(url)}">{_escape(tr(label))}</a></li>'
-                         for label, url in REPORT_CREDITS) + '</ul>', _classification_methodology(root, report))
+                         for label, url in REPORT_CREDITS) + '</ul>', _classification_methodology(root, report), report_style.OVERVIEW)
     return page

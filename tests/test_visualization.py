@@ -46,7 +46,10 @@ class VisualizationTests(unittest.TestCase):
                 self.assertIn(f"<h1>{heading}</h1>", page)
                 self.assertIn("Оригінал &lt;script&gt;{0}&lt;/script&gt;.xlsx", page)
                 self.assertEqual(page.count('aria-current="page"'), 1)
-                self.assertEqual(page.count('viewBox="0 0 24 16"'), 5)
+                self.assertIn('class="languages"', page)
+                self.assertIn('class="totals"', page)
+                self.assertNotIn('class="card"', page)
+                self.assertIn('"Times New Roman"', page)
                 for target in headings:
                     destination = "report.html" if target == "uk" else f"report.{target}.html"
                     self.assertIn(f'href="{destination}" hreflang="{target}"', page)
@@ -145,6 +148,9 @@ class VisualizationTests(unittest.TestCase):
                 self.assertIn("Political (Політичний / политический)", terminology)
                 geography = (folder / "figures" / scope / "geography.html").read_text()
                 self.assertIn("Mykolaiv (Миколаїв)", geography)
+                for report in (network, terminology, geography):
+                    self.assertNotIn("__REPORT_CSS__", report)
+                    self.assertIn('"Times New Roman"', report)
 
     def test_same_tables_and_analysis_in_all_modes(self):
         categories, ambiguities, blocks, _ = f.load_dictionaries(yaml)
