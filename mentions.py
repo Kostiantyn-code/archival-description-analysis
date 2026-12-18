@@ -14,6 +14,7 @@ import html
 from collections import Counter
 from pathlib import Path
 from typing import Callable
+import report_style
 from report_utils import json_for_script, write_csv
 from models import Record
 from localization import Visualization, english_catalog
@@ -398,6 +399,7 @@ def write_terminology_report(
     )
     page = (
         visual.template(TEMPLATE.read_text(encoding="utf-8"))
+        .replace("__REPORT_CSS__", report_style.BASE)
         .replace("__DATA__", payload)
         .replace("__TITLE_COUNT__", f"{len(active):,}".replace(",", " "))
         .replace("__SCOPE__", html.escape(visual.text(scope)))

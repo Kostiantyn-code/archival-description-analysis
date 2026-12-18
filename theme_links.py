@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 
+import report_style
 from report_utils import json_for_script, write_csv
 from models import Category, Record
 from localization import Visualization
@@ -156,6 +157,7 @@ def write_theme_links(
     }
     payload = json_for_script(data)
     page = (visual.template(TEMPLATE.read_text(encoding="utf-8"))
+            .replace("__REPORT_CSS__", report_style.BASE)
             .replace("__DATA__", payload)
             .replace("__SCOPE__", html.escape(visual.text(scope_title))))
     (figures_dir / "theme_links.html").write_text(page, encoding="utf-8")

@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 import yaml
 from language_packs import alias_hits, pack_content
+import report_style
 from report_utils import json_for_script, write_csv
 from localization import Report, Visualization
 from map_data import BASEMAP, open_registry, read_basemap
@@ -195,20 +196,12 @@ def write_place_report(path: Path, name: str, rows: list[dict[str, Any]],
 <html lang="{visual.language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{heading}</title>
-<style>
-body{{margin:0;background:#f5f7fa;color:#203549;font:16px/1.5 system-ui,sans-serif}}
-main{{max-width:1100px;margin:auto;padding:clamp(12px,4vw,28px)}}
-a{{color:#245c87}}h1{{line-height:1.2}}.table-wrap{{overflow:auto;background:white}}
-table{{width:100%;min-width:640px;border-collapse:collapse}}
-th,td{{text-align:left;padding:10px;vertical-align:top;border-bottom:1px solid #d7e1ea}}
-th{{background:#e8f0f7}}td{{overflow-wrap:anywhere}}td:nth-child(2){{width:50%}}
-tr:nth-child(even){{background:#f8fafc}}
-</style></head><body><main>
+<style>{report_style.PLACES}</style></head><body><main>
 <nav><a href="../{MAP_FILENAME}#europe">{escape(caption('Back to the map'))}</a></nav>
 <h1>{heading}</h1>
 <p>{escape(visual.text(title))} · {escape(caption('Case files found: {0}', str(len(rows))))}</p>
 <p>{escape(caption('The list covers all decades in this scope, including undated case files.'))}</p>
-<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>
+<div class="table-wrap" tabindex="0"><table><thead><tr>{head}</tr></thead><tbody>
 """)
         for row in rows:
             reference = visual.reference(row["archive"], row["fond"], row["inventory"])
@@ -283,6 +276,7 @@ def write_maps(
         {str(row["decade"]) for row in mentions if row["decade"] != "unknown"}, key=int
     )
     replacements = {
+        "__REPORT_CSS__": report_style.BASE,
         "__LEAFLET_DIR__": leaflet_url,
         "__PAGE_TITLE__": html.escape(visual.text("Geographical mentions")),
         "__PLACES__": json_for_script(list(sites.values())),

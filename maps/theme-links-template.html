@@ -1,53 +1,41 @@
 <!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Зв’язки між темами справ · Мережа співкласифікації справ</title>
-<style>:root{--background:#f7f9fb;--foreground:#203549;--viz-series-1:#386a9a;--viz-series-2:#c28730;--viz-series-3:#7b64a5;--viz-series-4:#7c8d8e;--viz-series-5:#b14549}body{margin:0;padding:25px;font:14px system-ui,sans-serif;color:var(--foreground);background:var(--background)}@media(prefers-color-scheme:dark){:root{--background:#17212a;--foreground:#e6edf2;--viz-series-1:#70a6df;--viz-series-2:#e5b15e;--viz-series-3:#af95de;--viz-series-4:#a8bac0;--viz-series-5:#f08d88}}@media(max-width:740px){body{padding:8px}}</style></head><body>
-<div id="theme-links-report">
 <style>
-#theme-links-report { --line: color-mix(in srgb,var(--foreground) 18%,transparent); --muted: color-mix(in srgb,var(--foreground) 63%,transparent); --surface: color-mix(in srgb,var(--foreground) 4%,var(--background)); color:var(--foreground); background:var(--background); font: 14px/1.48 system-ui, sans-serif; max-width:1380px; padding:20px; border:1px solid var(--line); border-radius:18px; box-sizing:border-box }
-#theme-links-report * {box-sizing:border-box}
-#theme-links-report h2 {font-size:21px; margin:0 0 4px; line-height:1.2}
-#theme-links-report h3 {font-size:15px; margin:0 0 10px}
-#theme-links-report p {margin:0}
-#theme-links-report .sub {color:var(--muted);margin-bottom:16px}
-#theme-links-report .controls {display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
-#theme-links-report label {display:grid;gap:4px;font-size:12px;font-weight:650;color:var(--muted)}
-#theme-links-report select {min-width:170px;max-width:100%;font:inherit;padding:8px 28px 8px 10px;border-radius:9px;border:1px solid var(--line);color:var(--foreground);background:var(--background)}
-#theme-links-report .stat {background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:7px 12px;min-height:42px;display:grid;align-content:center}
-#theme-links-report .stat strong {font-size:17px;line-height:1.1}
-#theme-links-report .stat span {font-size:11px;color:var(--muted)}
-#theme-links-report .help {color:var(--muted);font-size:12px;margin:2px 0 12px}
-#theme-links-report .main {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(285px,1fr);gap:12px;align-items:stretch}
-#theme-links-report .plot,#theme-links-report .details {border:1px solid var(--line);border-radius:13px;min-width:0;background:var(--surface)}
-#theme-links-report .plot {padding:8px;display:grid;align-content:start}
-#theme-links-report svg {width:100%;height:auto;overflow:visible;display:block}
-#theme-links-report .key {display:flex;flex-wrap:wrap;gap:6px 13px;padding:4px 9px 8px;font-size:11px;color:var(--muted)}
-#theme-links-report .key i {display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
-#theme-links-report .details {padding:16px;max-height:545px;overflow:auto}
-#theme-links-report .pair {font-size:19px;font-weight:700;line-height:1.25;margin:3px 0 10px}
-#theme-links-report .metric {display:flex;flex-wrap:wrap;gap:9px;margin:7px 0 12px}
-#theme-links-report .metric div {background:var(--background);border:1px solid var(--line);border-radius:9px;padding:8px;min-width:75px}
-#theme-links-report .metric strong {display:block;font-size:20px;line-height:1.1}
-#theme-links-report .metric span {font-size:11px;color:var(--muted)}
-#theme-links-report .details .hint {color:var(--muted);font-size:12px;margin:8px 0 12px}
-#theme-links-report .examples {padding-left:19px;margin:5px 0 0}
-#theme-links-report .examples li {padding:0 0 11px;overflow-wrap:anywhere}
-#theme-links-report .examples small {display:block;color:var(--muted);margin-top:3px}
-#theme-links-report .rank {margin-top:12px;border-top:1px solid var(--line);padding-top:13px}
-#theme-links-report .rank-head {display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;margin-bottom:6px}
-#theme-links-report .rank-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}
-#theme-links-report .rank button {background:var(--surface);color:var(--foreground);font:inherit;text-align:left;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:7px 9px;display:flex;justify-content:space-between;gap:8px;min-width:0}
-#theme-links-report .rank button:hover,#theme-links-report .rank button:focus-visible,#theme-links-report .rank button[aria-pressed="true"] {outline:2px solid var(--viz-series-1);outline-offset:0}
-#theme-links-report .rank button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#theme-links-report .rank button b {white-space:nowrap;font-size:12px}
-#theme-links-report .note {font-size:11px;line-height:1.45;color:var(--muted);margin-top:13px}
-#theme-links-report svg .edge {cursor:pointer;stroke-linecap:round;transition:opacity .15s}
-#theme-links-report svg .edge:hover,#theme-links-report svg .edge:focus-visible {opacity:1!important;stroke-width:7!important;outline:none}
-#theme-links-report svg .node {cursor:pointer}
-#theme-links-report svg .node-label {fill:var(--foreground);font-size:12px;font-weight:600;pointer-events:none}
-#theme-links-report svg .node-count {fill:var(--muted);font-size:10px;pointer-events:none}
-@media(max-width:740px){#theme-links-report {padding:13px}#theme-links-report .main{grid-template-columns:1fr}#theme-links-report .details{max-height:none}#theme-links-report .rank-list{grid-template-columns:1fr}}
-</style>
-<h2>Зв’язки між темами справ / Мережа співкласифікації справ</h2>
+__REPORT_CSS__
+#theme-links-report {
+  --background:white;--foreground:var(--navy);--viz-series-1:#386a9a;--viz-series-2:#c28730;
+  --viz-series-3:#7b64a5;--viz-series-4:#7c8d8e;--viz-series-5:var(--wine);
+  max-width:1380px
+}
+.controls,.metric,.key,.rank-head {display:flex;align-items:end;flex-wrap:wrap;gap:.75em 1.4em;
+  font:.9rem/1.45 var(--sans);color:var(--muted);margin:.8rem 0}
+.controls label {min-width:0;display:grid;gap:.3em}
+.stat strong,.metric strong {display:block;font-size:1.15rem;color:var(--navy)}
+.main {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(285px,1fr);gap:1.4rem}
+.plot svg {width:100%;height:auto;overflow:visible;display:block;font-family:var(--sans)}
+.key i {display:inline-block;width:9px;height:9px;margin-right:5px}
+.details {overflow:auto}
+.details h3 {margin-top:0}
+.pair {font-weight:bold;font-size:1.2rem}
+.examples li {padding-bottom:.6em;overflow-wrap:anywhere}
+.examples small {display:block;color:var(--muted)}
+.rank {margin-top:1em;border-top:1px solid var(--navy)}
+.rank-head {justify-content:space-between}
+.rank-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2em}
+.rank button {border:none;border-bottom:1px solid var(--rule);padding:.5em 0;display:flex;justify-content:space-between;
+  gap:.8em;align-items:baseline;min-width:0;text-align:left}
+.rank button span {overflow-wrap:anywhere}
+.rank button b {white-space:nowrap}
+.rank button:hover,.rank button[aria-pressed=true] {text-decoration:underline}
+svg .edge {cursor:pointer;stroke-linecap:round}
+svg .edge:hover,svg .edge:focus-visible {opacity:1!important;stroke-width:7!important;outline:none}
+svg .node {cursor:pointer}
+svg .node-label {fill:var(--navy);font-size:12px;font-weight:bold;pointer-events:none}
+svg .node-count {fill:var(--muted);font-size:10px;pointer-events:none}
+@media screen and (min-width:741px){.details{max-height:545px}}
+@media(max-width:740px){.main,.rank-list{grid-template-columns:1fr}}
+</style></head><body><main id="theme-links-report">
+<h1>Зв’язки між темами справ / Мережа співкласифікації справ</h1>
 <p class="sub">__SCOPE__. Дві теми з’єднані, якщо заголовок однієї справи віднесено до обох. Натисніть на лінію або пару нижче, щоб побачити приклади.</p>
 <div class="controls">
 <label>Рівень<select id="tl-kind"><option value="cat">Тематичні категорії</option><option value="block">Тематичні блоки</option></select></label>
@@ -57,10 +45,10 @@
 <div class="stat"><strong id="tl-multi"></strong><span id="tl-multi-label">із кількома темами</span></div>
 </div>
 <p class="help" id="tl-help"></p>
-<div class="main"><div class="plot"><svg viewBox="0 0 850 525" role="img" aria-label="Граф співкласифікації тематик архівних справ" id="tl-svg"></svg><div class="key" id="tl-legend"></div></div><section class="details" aria-live="polite" id="tl-details"></section></div>
+<div class="main"><section class="plot"><svg viewBox="0 0 850 525" role="img" aria-label="Граф співкласифікації тематик архівних справ" id="tl-svg"></svg><div class="key" id="tl-legend"></div></section><section class="details" aria-live="polite" id="tl-details"></section></div>
 <section class="rank"><div class="rank-head"><strong>Пари тем</strong><span id="tl-visible"></span></div><div class="rank-list" id="tl-rank"></div></section>
 <p class="note">Ураховано лише тематичні категорії справ; контекстні згадки виключено. Одна справа з трьома темами формує три пари. Коефіцієнт відносної частоти — кількість спільних справ, поділена на очікувану кількість за незалежного розподілу тематичних міток у вибраному масиві або описі; це описовий показник, а не доказ змістового чи причинного зв’язку. У режимі lift показано пари з не менш ніж max(3, ⌈N × 0,0015⌉) спільними заголовками. Порожнє значення означає відсутність знаменника. Високий lift за малої кількості справ потребує обережного тлумачення. Вибрана пара зберігається під час перемикання описів, зокрема за нульової кількості спільних справ; граф показує лише пари за поточним фільтром. Повні таблиці: theme_links_by_description.csv і theme_link_cases.csv у відповідному підкаталозі tables.</p>
-<section class="rank"><h3>Вибрана пара в усіх описах</h3><div id="tl-comparison" style="overflow:auto"></div></section>
+<section class="rank"><h3>Вибрана пара в усіх описах</h3><div id="tl-comparison" class="table-wrap" tabindex="0"></div></section>
 <script type="application/json" id="tl-data">__DATA__</script>
 <script>
 (()=>{
@@ -126,15 +114,15 @@
   const v=document.createElement('b');v.textContent=sort==='count'?fmt(e.count):sort==='rate'?fmtLift(e.rate)+' / 1000':fmtLift(e.lift)+'×';b.append(s,v);b.addEventListener('click',()=>selectEdge(e));holder.append(b)}}
  function renderDetails(kind){const host=$('tl-details');if(!selected){host.innerHTML='<h3>Немає пар за поточним фільтром</h3>'; $('tl-comparison').replaceChildren(); return}
   const e=selected;host.innerHTML=`<h3>Вибраний зв’язок</h3><div class="pair">${escape(labels(kind,e.a))} + ${escape(labels(kind,e.b))}</div><div class="metric"><div><strong>${fmt(e.count)}</strong><span>спільних справ</span></div><div><strong>${optional(e.rate)}</strong><span>на 1000</span></div><div><strong>${e.lift===null?'—':fmtLift(e.lift)+'×'}</strong><span>відносна частота</span></div></div><p class="hint">${e.count?'Приклади заголовків справ, що формують цей зв’язок:':'У цьому описі немає спільних справ для вибраної пари.'}</p><ol class="examples">${e.examples.map(s=>`<li>${escape(s.title)}<small>${escape(s.ref)}</small></li>`).join('')}</ol>`;
-  const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;text-align:left';
-  const header=table.insertRow();for(const label of ['Опис','Заголовків','З темою A','З темою B','Спільних','На 1000','Lift']){const th=document.createElement('th');th.textContent=label;th.style.padding='8px';header.append(th)}
-  for(const [id,label] of data.meta.descriptions){const profile=data.scopes[id][kind], pair=profile.edges.find(p=>key(p)===key(e)); const row=table.insertRow();if(id===scope.value)row.style.background='var(--background)';
-   for(const value of [label,fmt(profile.total),fmt(profile.nodes[e.a]||0),fmt(profile.nodes[e.b]||0),fmt(pair?.count??0),optional(pair?.rate),optional(pair?.lift)]){const td=row.insertCell();td.textContent=value;td.style.padding='8px'}}
+  const table=document.createElement('table');table.className='numbers';
+  const header=table.createTHead().insertRow();for(const label of ['Опис','Заголовків','З темою A','З темою B','Спільних','На 1000','Lift']){const th=document.createElement('th');th.textContent=label;header.append(th)}
+  const body=table.createTBody();for(const [id,label] of data.meta.descriptions){const profile=data.scopes[id][kind], pair=profile.edges.find(p=>key(p)===key(e)); const row=body.insertRow();if(id===scope.value)row.style.fontWeight='bold';
+   for(const value of [label,fmt(profile.total),fmt(profile.nodes[e.a]||0),fmt(profile.nodes[e.b]||0),fmt(pair?.count??0),optional(pair?.rate),optional(pair?.lift)]){const td=row.insertCell();td.textContent=value;}}
   $('tl-comparison').replaceChildren(table);
  }
  $('tl-kind').addEventListener('change',()=>{selected=null;update()});
  for(const id of ['tl-scope','tl-sort'])$(id).addEventListener('change',update);update();
 })();
 </script>
-</div>
+</main>
 </body></html>
